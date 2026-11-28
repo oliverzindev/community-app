@@ -162,32 +162,41 @@ const adapters = {
     }
   },
   taobao: {
-    slug: "apt_marble~taobao-search-scraper",
+    slug: "memo23~taobao-scraper",
     buildInput(r: ProviderReq) {
+      // memo23 aceita inglês e chinês (translateKeywords) e não precisa de proxy.
+      // scrapeDetails:false mantém só os campos de pesquisa (mais rápido).
       const input: Record<string, unknown> = {
-        keywords: [r.q],
-        maxResultsPerKeyword: r.limit,
-        includeRelatedSearches: false,
-        freeShippingOnly: false
+        searchQueries: [r.q],
+        maxProductsPerKeyword: r.limit,
+        maxItems: r.limit,
+        scrapeDetails: false,
+        includeReviews: false,
+        includeVariants: false,
+        translateKeywords: true,
+        proxy: { useApifyProxy: false }
       };
       return input;
     },
     normalize(rec: any): Product {
-      const id = rec.itemId || rec.id;
-      const imgs = imageUrls(rec.images, rec.imageUrl);
+      const shop = rec.shop || {};
+      const urlStr = typeof rec.url === "string" ? rec.url : "";
+      const m = urlStr.match(/[?&]id=(\d+)/) || urlStr.match(/\/(\d{6,})\.htm/);
+      const id = (m && m[1]) || rec.itemId || rec.id;
+      const img = firstHttps(rec.imageUrl);
       return {
         id: id ? String(id) : "",
         marketplace: "taobao" as MarketplaceId,
-        url: typeof rec.url === "string" && rec.url ? rec.url : (id ? `https://world.taobao.com/item/${encodeURIComponent(String(id))}.htm` : ""),
+        url: urlStr || (id ? `https://item.taobao.com/item.htm?id=${encodeURIComponent(String(id))}` : ""),
         title: String(rec.title || "").slice(0, 300),
         priceCny: parsePrice(rec.price),
-        originalPriceCny: parsePrice(rec.promoPrice),
-        image: firstHttps(rec.imageUrl) || imgs[0] || "",
-        images: imgs,
-        sellerName: String(rec.shopName || "").slice(0, 120),
-        sellerId: rec.shopId ? String(rec.shopId) : "",
-        sellerCredit: rec.serviceScore ? `loja ${rec.serviceScore}` : "",
-        location: ""
+        originalPriceCny: parsePrice(rec.originalPrice),
+        image: img,
+        images: img ? [img] : [],
+        sellerName: String(shop.shopName || rec.shopName || "").slice(0, 120),
+        sellerId: shop.shopId ? String(shop.shopId) : "",
+        sellerCredit: String(shop.creditLevel || "").slice(0, 60),
+        location: String(rec.location || "")
       };
     }
   }
