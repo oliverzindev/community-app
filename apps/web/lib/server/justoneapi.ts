@@ -124,3 +124,13 @@ export async function searchXianyuJoa(req: SearchReq): Promise<Product[]> {
   const items = normalizeSearch(resp);
   return items.slice(0, req.limit);
 }
+
+/** Detalhe de um anúncio no formato dos blocos do goofish (itemDO, sellerDO,
+ *  trackParams…), igual ao que a API de telemóvel (awesome.detail) devolve —
+ *  para a extensão desenhar a página sem login. */
+export async function detailXianyuJoa(itemId: string): Promise<any> {
+  const resp = await detailRaw(itemId);
+  const blocks = resp && resp.data;
+  if (!blocks || !blocks.itemDO) { const e = new Error("Detalhe indisponível."); (e as any).code = "PROVIDER"; throw e; }
+  return blocks;
+}

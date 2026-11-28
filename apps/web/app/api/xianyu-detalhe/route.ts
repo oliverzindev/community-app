@@ -1,0 +1,42 @@
+/*
+ * Detalhe de um anúncio do Xianyu SEM login, pelo proxy JustOneAPI.
+ * A extensão (goofish-nologin.js) chama isto quando a API de telemóvel do
+ * próprio Goofish é bloqueada no IP do utilizador (anti-robô). Devolve os
+ * blocos nativos (itemDO, sellerDO, trackParams…) para a página se desenhar.
+ *
+ * CORS aberto (GET) para a extensão poder chamar a partir de goofish.com.
+ */
+import { NextResponse } from "next/server";
+import { detailXianyuJoa, joaConfigured } from "@/lib/server/justoneapi";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, OPTIONS",
+  "access-control-allow-headers": "content-type"
+};
+
+export function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS });
+}
+
+export async function GET(req: Request) {
+  const id = new URL(req.url).searchParams.get("id") || "";
+  if (!/^\d{6,}$/.test(id)) {
+    return NextResponse.json({ ok: false, error: "id inválido" }, { status: 400, headers: CORS });
+  }
+  if (!joaConfigured()) {
+    return NextResponse.json({ ok: false, code: "NO_TOKEN", error: "detalhe não ligado" }, { status: 503, headers: CORS });
+  }
+  try {
+    const data = await detailXianyuJoa(id);
+    return NextResponse.json({ ok: true, data }, { headers: { ...CORS, "cache-control": "no-store" } });
+  } catch (e: any) {
+    const code = e?.code || "UNKNOWN";
+    const status = code === "TIMEOUT" ? 504 : code === "QUOTA" ? 402 : 502;
+    return NextResponse.json({ ok: false, code, error: e?.message || "Erro" }, { status, headers: CORS });
+  }
+}
