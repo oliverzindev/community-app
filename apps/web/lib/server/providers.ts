@@ -58,8 +58,13 @@ const adapters = {
   gantianca: {
     slug: "gantianca~xianyu-goofish-search",
     buildInput(r: ProviderReq) {
-      const input: Record<string, unknown> = { keyword: r.q, pageNumber: r.page };
+      // O actor gantianca exige todos os campos como texto (string). Enviar pageNumber
+      // como número faz a API do Apify responder 400 (validação de input).
+      const input: Record<string, unknown> = { keyword: r.q, pageNumber: String(r.page) };
       if (SORTS.gantianca[r.sort]) input.sort_type = SORTS.gantianca[r.sort];
+      if (Number.isFinite(r.priceMin) || Number.isFinite(r.priceMax)) {
+        input.priceRange = `${Number.isFinite(r.priceMin) ? r.priceMin : ""},${Number.isFinite(r.priceMax) ? r.priceMax : ""}`;
+      }
       return input;
     },
     normalize(rec: any): Product {
