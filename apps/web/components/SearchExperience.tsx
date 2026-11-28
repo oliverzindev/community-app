@@ -32,6 +32,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [rate, setRate] = useState<number | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters());
   const [applied, setApplied] = useState<FilterState>(emptyFilters());
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -57,6 +61,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         } else {
           const list = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
           setRaw(list);
+          setPage(1);
+          setMore(list.length >= 10); // página cheia → pode haver mais
+          lastSearch.current = { q: query.trim(), mk, s };
           setMeta(`${list.length} produtos${res.cached ? " · cache" : res.tookMs ? ` · ${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
         }
       } catch (e) {
@@ -70,6 +77,36 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     },
     [router]
   );
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore) return;
+    const { q: lq, mk, s } = lastSearch.current;
+    if (!lq) return;
+    const next = page + 1;
+    setLoadingMore(true);
+    try {
+      const res = await searchProducts({ q: lq, marketplace: mk, sort: s, page: next });
+      if (res.ok) {
+        const novos = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
+        setRaw((prev) => {
+          const seen = new Set((prev || []).map((p) => `${p.marketplace}-${p.id}`));
+          const add = novos.filter((p) => !seen.has(`${p.marketplace}-${p.id}`));
+          const total = [...(prev || []), ...add];
+          setMeta(`${total.length} produtos`);
+          return total;
+        });
+        setPage(next);
+        setMore(novos.length >= 10);
+      } else {
+        setMore(false);
+        if (res.error) toast(res.error, "err");
+      }
+    } catch {
+      /* ignora */
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [page, loadingMore, toast]);
 
   useEffect(() => {
     const iq = params.get("q");
@@ -184,6 +221,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                 <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
                   {items.map((p) => <ProductCard key={`${p.marketplace}-${p.id}`} product={p} rate={rate} />)}
                 </div>
+                {more && (
+                  <div className="mt-4 flex justify-center">
+                    <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost px-6 py-2.5 text-sm disabled:opacity-60">
+                      {loadingMore ? "A carregar…" : "Carregar mais 10"}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             {!loading && !error && !raw && (
