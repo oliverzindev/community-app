@@ -4,6 +4,7 @@
  */
 import "server-only";
 import type { Product, MarketplaceId } from "@community/shared";
+import { joaConfigured, searchXianyuJoa } from "./justoneapi";
 
 export function parsePrice(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;
@@ -229,11 +230,17 @@ async function apifyRun(slug: string, input: unknown, token: string, timeoutMs =
 }
 
 export function providerConfigured(): boolean {
-  return Boolean(process.env.APIFY_TOKEN);
+  return Boolean(process.env.APIFY_TOKEN) || joaConfigured();
 }
 
-/** Pesquisa num marketplace via fornecedor público (Apify). Lança erro com .code se falhar. */
+/** Pesquisa num marketplace. Xianyu usa o JustOneAPI (rápido, sem login) quando
+ *  há JUSTONEAPI_TOKEN; Taobao continua no Apify. FORCE_APIFY=1 força o Apify. */
 export async function searchMarketplace(marketplace: MarketplaceId, req: ProviderReq): Promise<Product[]> {
+  // Xianyu via JustOneAPI (predefinição quando o token existe)
+  if (marketplace !== "taobao" && joaConfigured() && process.env.FORCE_APIFY !== "1") {
+    return searchXianyuJoa(req);
+  }
+
   const token = process.env.APIFY_TOKEN;
   if (!token) { const e = new Error("A pesquisa ainda não está ligada (falta a chave APIFY_TOKEN no servidor)."); (e as any).code = "NO_TOKEN"; throw e; }
   let adapter: (typeof adapters)[keyof typeof adapters];

@@ -11,8 +11,24 @@
  * de confirmado o formato, os normalizadores para o nosso tipo Product.
  */
 import "server-only";
+import type { Product, MarketplaceId } from "@community/shared";
 
 const BASE = "https://api.justoneapi.com";
+
+function toPrice(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const m = String(raw).replace(/\s+/g, "").match(/\d[\d.]*/);
+  if (!m) return null;
+  const n = Number(m[0].replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+function https(u: unknown): string {
+  const s = typeof u === "string" ? u : "";
+  if (!s) return "";
+  return (s.startsWith("//") ? "https:" + s : s).replace(/^http:/, "https:");
+}
 
 export function joaConfigured(): boolean {
   return Boolean(process.env.JUSTONEAPI_TOKEN);
@@ -53,4 +69,58 @@ export function searchRaw(keyword: string, page = 1, sort = ""): Promise<any> {
 /** RAW — detalhe de um anúncio. */
 export function detailRaw(itemId: string): Promise<any> {
   return joaGet("/api/xianyu/get-item-detail/v1", { itemId });
+}
+
+interface SearchReq { q: string; page: number; limit: number; sort: string; }
+
+/** Extrai imagem principal + lista a partir de um item da pesquisa. */
+function pickImages(dp: any, ex: any): { image: string; images: string[] } {
+  let images: string[] = [];
+  try {
+    const arr = JSON.parse(dp?.imageInfos || "[]");
+    if (Array.isArray(arr)) images = arr.map((x: any) => https(x?.majorUrl || x?.url)).filter(Boolean);
+  } catch { /* ignore */ }
+  const first = https(ex?.dislikeFeedback?.itemPicUrl) || images[0] || "";
+  if (first && !images.includes(first)) images.unshift(first);
+  return { image: first, images: images.slice(0, 8) };
+}
+
+/** Normaliza a resposta de pesquisa do JustOneAPI (formato goofish pc.search) → Product[]. */
+export function normalizeSearch(resp: any): Product[] {
+  const g = resp?.data; // dados do goofish dentro de {code,data,message}
+  const rl: any[] = Array.isArray(g?.resultList) ? g.resultList : [];
+  const out: Product[] = [];
+  const seen = new Set<string>();
+  for (const node of rl) {
+    const main = node?.data?.item?.main;
+    if (!main) continue; // ignora anúncios/cartões não-produto
+    const ex = main.exContent || {};
+    const dp = ex.detailParams || {};
+    const cp = (main.clickParam && main.clickParam.args) || {};
+    const id = String(dp.itemId || cp.id || "");
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const { image, images } = pickImages(dp, ex);
+    out.push({
+      id,
+      marketplace: "xianyu" as MarketplaceId,
+      url: `https://www.goofish.com/item?id=${id}`,
+      title: String(dp.title || "").slice(0, 300),
+      priceCny: toPrice(dp.soldPrice ?? cp.price),
+      originalPriceCny: null,
+      image,
+      images,
+      sellerName: dp.userNick ? String(dp.userNick) : undefined,
+      sellerId: cp.seller_id ? String(cp.seller_id) : undefined,
+      location: ex.area ? String(ex.area) : undefined
+    });
+  }
+  return out;
+}
+
+/** Pesquisa no Xianyu via JustOneAPI (hospedado, sem login). */
+export async function searchXianyuJoa(req: SearchReq): Promise<Product[]> {
+  const resp = await searchRaw(req.q, req.page);
+  const items = normalizeSearch(resp);
+  return items.slice(0, req.limit);
 }
