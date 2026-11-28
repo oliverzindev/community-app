@@ -11,7 +11,11 @@ export const BRAND = {
     hipobuyDiy: "https://hipobuy.com/diy-order?inviteCode=F9WKIDYKC",
     discord: "https://discord.gg/SwQvSNMXRF"
   },
-  inviteCode: "F9WKIDYKC"
+  inviteCode: "F9WKIDYKC",
+  // Códigos de plataforma do HipoBuy para o link direto de produto
+  // (hipobuy.com/product/{code}/{id}). Taobao=1 e Xianyu=7 confirmados;
+  // 1688/Weidian/JD a confirmar quando forem ativados.
+  hipobuyPlatformCode: { xianyu: 7, taobao: 1 } as Record<string, number>
 } as const;
 
 /** Paleta oficial (ver Design System). */
@@ -40,7 +44,7 @@ export interface MarketplaceInfo {
 
 export const MARKETPLACES: MarketplaceInfo[] = [
   { id: "xianyu", label: "Xianyu", live: true, note: "Segunda mão. Fonte pública de terceiros.", glyph: "闲", color: "#F6C915" },
-  { id: "taobao", label: "Taobao", live: false, note: "Requer API/fornecedor autorizado.", glyph: "淘", color: "#FF5000" },
+  { id: "taobao", label: "Taobao", live: true, note: "Novos e de marca. Compra direta na HipoBuy.", glyph: "淘", color: "#FF5000" },
   { id: "e1688", label: "1688", live: false, note: "Requer API oficial aprovada ou fornecedor.", glyph: "1688", color: "#FF6A00" },
   { id: "weidian", label: "Weidian", live: false, note: "Requer fornecedor de dados.", glyph: "微", color: "#E63329" },
   { id: "jd", label: "JD", live: false, note: "Requer API de afiliados ou fornecedor.", glyph: "JD", color: "#D7141A" }

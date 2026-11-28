@@ -160,6 +160,36 @@ const adapters = {
         location: String(rec.city || rec.itemCity || "")
       };
     }
+  },
+  taobao: {
+    slug: "apt_marble~taobao-search-scraper",
+    buildInput(r: ProviderReq) {
+      const input: Record<string, unknown> = {
+        keywords: [r.q],
+        maxResultsPerKeyword: r.limit,
+        includeRelatedSearches: false,
+        freeShippingOnly: false
+      };
+      return input;
+    },
+    normalize(rec: any): Product {
+      const id = rec.itemId || rec.id;
+      const imgs = imageUrls(rec.images, rec.imageUrl);
+      return {
+        id: id ? String(id) : "",
+        marketplace: "taobao" as MarketplaceId,
+        url: typeof rec.url === "string" && rec.url ? rec.url : (id ? `https://world.taobao.com/item/${encodeURIComponent(String(id))}.htm` : ""),
+        title: String(rec.title || "").slice(0, 300),
+        priceCny: parsePrice(rec.price),
+        originalPriceCny: parsePrice(rec.promoPrice),
+        image: firstHttps(rec.imageUrl) || imgs[0] || "",
+        images: imgs,
+        sellerName: String(rec.shopName || "").slice(0, 120),
+        sellerId: rec.shopId ? String(rec.shopId) : "",
+        sellerCredit: rec.serviceScore ? `loja ${rec.serviceScore}` : "",
+        location: ""
+      };
+    }
   }
 } as const;
 
@@ -193,12 +223,18 @@ export function providerConfigured(): boolean {
   return Boolean(process.env.APIFY_TOKEN);
 }
 
-/** Pesquisa no Xianyu via fornecedor público. Lança erro com .code se falhar. */
-export async function searchXianyu(req: ProviderReq): Promise<Product[]> {
+/** Pesquisa num marketplace via fornecedor público (Apify). Lança erro com .code se falhar. */
+export async function searchMarketplace(marketplace: MarketplaceId, req: ProviderReq): Promise<Product[]> {
   const token = process.env.APIFY_TOKEN;
   if (!token) { const e = new Error("A pesquisa ainda não está ligada (falta a chave APIFY_TOKEN no servidor)."); (e as any).code = "NO_TOKEN"; throw e; }
-  const providerName = (process.env.SEARCH_PROVIDER as ProviderName) in adapters ? (process.env.SEARCH_PROVIDER as ProviderName) : "unitbytes";
-  const adapter = adapters[providerName];
+  let adapter: (typeof adapters)[keyof typeof adapters];
+  if (marketplace === "taobao") {
+    adapter = adapters.taobao;
+  } else {
+    // Xianyu (predefinição): fornecedor escolhido por SEARCH_PROVIDER, senão unitbytes.
+    const providerName = (process.env.SEARCH_PROVIDER as ProviderName) in adapters ? (process.env.SEARCH_PROVIDER as ProviderName) : "unitbytes";
+    adapter = adapters[providerName];
+  }
   const raw = await apifyRun(adapter.slug, adapter.buildInput(req), token);
   const items: Product[] = [];
   const seen = new Set<string>();
@@ -210,4 +246,9 @@ export async function searchXianyu(req: ProviderReq): Promise<Product[]> {
     if (items.length >= req.limit) break;
   }
   return items;
+}
+
+/** Compat: pesquisa no Xianyu. */
+export async function searchXianyu(req: ProviderReq): Promise<Product[]> {
+  return searchMarketplace("xianyu" as MarketplaceId, req);
 }

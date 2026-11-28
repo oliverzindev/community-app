@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
-import { searchXianyu } from "@/lib/server/providers";
+import { searchMarketplace } from "@/lib/server/providers";
 import { queryToChinese, titlesToPt } from "@/lib/server/translate";
 
 export const runtime = "nodejs";
@@ -24,14 +24,14 @@ export async function POST(req: Request) {
   const qPt = String(body.q || "").trim().slice(0, 100);
   if (qPt.length < 2) return NextResponse.json({ ok: false, error: "Pesquisa demasiado curta." } satisfies SearchResponse, { status: 400 });
 
-  const marketplace = body.marketplace === "xianyu" ? "xianyu" : "xianyu"; // nesta fase só o Xianyu está ligado
+  const marketplace = body.marketplace === "taobao" ? "taobao" : "xianyu"; // Xianyu e Taobao ligados nesta fase
   const sort = ["relevance", "newest", "price_asc", "price_desc"].includes(body.sort) ? body.sort : "relevance";
   const page = clampInt(body.page, 1, 50, 1);
 
   const started = Date.now();
   try {
     const qZh = await queryToChinese(qPt);
-    const items = await searchXianyu({ q: qZh, page, limit: 30, sort });
+    const items = await searchMarketplace(marketplace, { q: qZh, page, limit: 30, sort });
 
     // Tradução dos títulos ZH→PT (best-effort)
     const map = await titlesToPt(items.map((i) => i.title));

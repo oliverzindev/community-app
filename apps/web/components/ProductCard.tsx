@@ -14,6 +14,14 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const img = isHttps(product.image) ? product.image : "";
   const title = product.titlePt || product.title;
 
+  // Link direto de produto na HipoBuy (para marketplaces que a HipoBuy carrega,
+  // como o Taobao). O Xianyu não tem este suporte, por isso fica com o fluxo manual.
+  const platformCode = (BRAND.hipobuyPlatformCode as Record<string, number>)[product.marketplace];
+  const directUrl =
+    platformCode && product.marketplace !== "xianyu" && product.id
+      ? `https://hipobuy.com/product/${platformCode}/${encodeURIComponent(product.id)}?inviteCode=${BRAND.inviteCode}`
+      : null;
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(product.url);
@@ -23,11 +31,17 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
     }
   }
   async function buy() {
+    // Taobao (e futuros marketplaces suportados): abre o produto direto na HipoBuy.
+    if (directUrl) {
+      window.open(directUrl, "_blank", "noopener");
+      toast("A abrir o produto na HipoBuy…");
+      return;
+    }
+    // Xianyu: a HipoBuy não o lê automaticamente — abrimos o "Pedido Personalizado"
+    // (DIY), onde o cliente cola o link copiado e escreve o nome do produto.
     try {
       await navigator.clipboard.writeText(product.url);
     } catch {}
-    // A HipoBuy não lê o Xianyu automaticamente: abrimos o "Pedido Personalizado"
-    // (DIY), onde o cliente cola o link copiado e escreve o nome do produto.
     window.open(BRAND.links.hipobuyDiy, "_blank", "noopener");
     toast("Link copiado — na HipoBuy cola em “Link do produto” e escreve o nome");
   }
@@ -96,8 +110,12 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         )}
         <div className="mt-auto flex gap-2 pt-1.5">
           <button onClick={buy} className="btn btn-primary flex-1 py-2 text-xs"><IconCart size={15} /> HipoBuy</button>
-          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês (para “Nome do produto”)" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
-          <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
+          {!directUrl && (
+            <>
+              <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês (para “Nome do produto”)" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
+              <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
+            </>
+          )}
         </div>
       </div>
     </article>
