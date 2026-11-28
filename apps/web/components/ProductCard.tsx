@@ -109,9 +109,15 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
           </p>
         )}
         <div className="mt-auto flex gap-2 pt-1.5">
-          <button onClick={buy} className="btn btn-primary flex-1 py-2 text-xs"><IconCart size={15} /> HipoBuy</button>
-          {!directUrl && (
+          {directUrl ? (
+            // Link direto de produto (ex.: Taobao). Usamos <a> para o navegador
+            // não bloquear como popup — abre sempre o produto na HipoBuy.
+            <a href={directUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary flex-1 py-2 text-xs">
+              <IconCart size={15} /> HipoBuy
+            </a>
+          ) : (
             <>
+              <button onClick={buy} className="btn btn-primary flex-1 py-2 text-xs"><IconCart size={15} /> HipoBuy</button>
               <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês (para “Nome do produto”)" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
               <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
             </>
