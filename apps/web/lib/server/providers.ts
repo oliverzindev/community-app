@@ -42,8 +42,22 @@ function itemUrl(id: unknown, url: unknown): string {
 
 const SORTS: Record<string, Record<string, string>> = {
   khadinakbar: { relevance: "relevance", newest: "newest", price_asc: "priceAsc", price_desc: "priceDesc" },
-  gantianca: { relevance: "", newest: "create", price_asc: "up_price", price_desc: "down_price" }
+  gantianca: { relevance: "", newest: "create", price_asc: "up_price", price_desc: "down_price" },
+  unitbytes: { relevance: "relevance", newest: "newest", price_asc: "price_asc", price_desc: "price_desc" }
 };
+
+/** Extrai URLs de imagem de um array que pode conter strings ou objetos {url}. */
+function imageUrls(...vals: unknown[]): string[] {
+  for (const v of vals) {
+    if (Array.isArray(v) && v.length) {
+      const out = v
+        .map((x) => firstHttps(typeof x === "string" ? x : (x as any)?.url ?? (x as any)?.imageUrl))
+        .filter(Boolean);
+      if (out.length) return out.slice(0, 8);
+    }
+  }
+  return [];
+}
 
 interface ProviderReq {
   q: string;
@@ -109,6 +123,43 @@ const adapters = {
         location: [rec.city, rec.province].filter(Boolean).join(", ")
       };
     }
+  },
+  unitbytes: {
+    slug: "unitbytes~goofish-xianyu-search-scraper",
+    buildInput(r: ProviderReq) {
+      // Já traduzimos a pesquisa para chinês antes de chegar aqui, por isso
+      // deixamos translateKeywords desligado. detailLevel "summary" basta para
+      // os cartões (título, preço, foto, cidade, vendedor) e é mais barato/rápido.
+      const input: Record<string, unknown> = {
+        keyword: r.q,
+        maxItems: r.limit,
+        detailLevel: "summary",
+        translateKeywords: false
+      };
+      if (SORTS.unitbytes[r.sort]) input.sortBy = SORTS.unitbytes[r.sort];
+      if (Number.isFinite(r.priceMin)) input.priceMin = r.priceMin;
+      if (Number.isFinite(r.priceMax)) input.priceMax = r.priceMax;
+      return input;
+    },
+    normalize(rec: any): Product {
+      const seller = rec.seller || {};
+      const id = rec.itemId || rec.id;
+      const imgs = imageUrls(rec.imageUrls, rec.images);
+      return {
+        id: id ? String(id) : "",
+        marketplace: "xianyu" as MarketplaceId,
+        url: itemUrl(id, rec.url),
+        title: String(rec.title || "").slice(0, 300),
+        priceCny: parsePrice(rec.price ?? rec.priceText),
+        originalPriceCny: parsePrice(rec.originalPrice),
+        image: firstHttps(rec.pictureUrl, rec.imageUrl) || imgs[0] || "",
+        images: imgs,
+        sellerName: String(seller.name || rec.displayName || rec.sellerNick || "").slice(0, 120),
+        sellerId: seller.id || rec.sellerId ? String(seller.id || rec.sellerId) : "",
+        sellerCredit: String(seller.zhimaCredit || seller.creditRating || rec.sellerCredit || "").slice(0, 60),
+        location: String(rec.city || rec.itemCity || "")
+      };
+    }
   }
 } as const;
 
@@ -146,7 +197,7 @@ export function providerConfigured(): boolean {
 export async function searchXianyu(req: ProviderReq): Promise<Product[]> {
   const token = process.env.APIFY_TOKEN;
   if (!token) { const e = new Error("A pesquisa ainda não está ligada (falta a chave APIFY_TOKEN no servidor)."); (e as any).code = "NO_TOKEN"; throw e; }
-  const providerName = (process.env.SEARCH_PROVIDER as ProviderName) in adapters ? (process.env.SEARCH_PROVIDER as ProviderName) : "gantianca";
+  const providerName = (process.env.SEARCH_PROVIDER as ProviderName) in adapters ? (process.env.SEARCH_PROVIDER as ProviderName) : "unitbytes";
   const adapter = adapters[providerName];
   const raw = await apifyRun(adapter.slug, adapter.buildInput(req), token);
   const items: Product[] = [];
