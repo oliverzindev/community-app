@@ -31,6 +31,21 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
     window.open(BRAND.links.hipobuyDiy, "_blank", "noopener");
     toast("Link copiado — na HipoBuy cola em “Link do produto” e escreve o nome");
   }
+  async function copyName() {
+    // Nome original em chinês — é o que o comprador na China entende melhor;
+    // cola-se no campo "Nome do produto" do Pedido Personalizado.
+    const name = (product.title || product.titlePt || "").trim();
+    if (!name) {
+      toast("Sem nome para copiar.", "err");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(name);
+      toast("Nome em chinês copiado ✓ — cola em “Nome do produto”");
+    } catch {
+      toast("Não foi possível copiar.", "err");
+    }
+  }
 
   return (
     <article className="card group flex flex-col overflow-hidden transition-transform duration-200 hover:-translate-y-0.5">
@@ -81,7 +96,8 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         )}
         <div className="mt-auto flex gap-2 pt-1.5">
           <button onClick={buy} className="btn btn-primary flex-1 py-2 text-xs"><IconCart size={15} /> HipoBuy</button>
-          <button onClick={copyLink} aria-label="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
+          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês (para “Nome do produto”)" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
+          <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
         </div>
       </div>
     </article>
