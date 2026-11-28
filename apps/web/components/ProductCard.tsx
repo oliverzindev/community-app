@@ -14,13 +14,17 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const img = isHttps(product.image) ? product.image : "";
   const title = product.titlePt || product.title;
 
-  // Link direto de produto na HipoBuy (para marketplaces que a HipoBuy carrega,
-  // como o Taobao). O Xianyu não tem este suporte, por isso fica com o fluxo manual.
-  const platformCode = (BRAND.hipobuyPlatformCode as Record<string, number>)[product.marketplace];
-  const directUrl =
-    platformCode && product.marketplace !== "xianyu" && product.id
-      ? `https://hipobuy.com/product/${platformCode}/${encodeURIComponent(product.id)}?inviteCode=${BRAND.inviteCode}`
-      : null;
+  // Link direto de produto na HipoBuy. Códigos: 1688=0, Weidian=2, Taobao/Tmall=1;
+  // o Xianyu/Goofish entra pelo canal 1 + &evoFrom=xianyu (mesmo formato da EVO).
+  const directUrl = product.id
+    ? (() => {
+        const m = product.marketplace;
+        const code = m === "e1688" ? 0 : m === "weidian" ? 2 : 1;
+        let u = `https://hipobuy.com/product/${code}/${encodeURIComponent(product.id)}?inviteCode=${BRAND.inviteCode}`;
+        if (m === "xianyu") u += "&evoFrom=xianyu";
+        return u;
+      })()
+    : null;
 
   async function copyLink() {
     try {
@@ -29,21 +33,6 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
     } catch {
       toast("Não foi possível copiar.", "err");
     }
-  }
-  async function buy() {
-    // Taobao (e futuros marketplaces suportados): abre o produto direto na HipoBuy.
-    if (directUrl) {
-      window.open(directUrl, "_blank", "noopener");
-      toast("A abrir o produto na HipoBuy…");
-      return;
-    }
-    // Xianyu: a HipoBuy não o lê automaticamente — abrimos o "Pedido Personalizado"
-    // (DIY), onde o cliente cola o link copiado e escreve o nome do produto.
-    try {
-      await navigator.clipboard.writeText(product.url);
-    } catch {}
-    window.open(BRAND.links.hipobuyDiy, "_blank", "noopener");
-    toast("Link copiado — na HipoBuy cola em “Link do produto” e escreve o nome");
   }
   async function copyName() {
     // Nome original em chinês — é o que o comprador na China entende melhor;
@@ -109,19 +98,13 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
           </p>
         )}
         <div className="mt-auto flex gap-2 pt-1.5">
-          {directUrl ? (
-            // Link direto de produto (ex.: Taobao). Usamos <a> para o navegador
-            // não bloquear como popup — abre sempre o produto na HipoBuy.
-            <a href={directUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary flex-1 py-2 text-xs">
-              <IconCart size={15} /> HipoBuy
-            </a>
-          ) : (
-            <>
-              <button onClick={buy} className="btn btn-primary flex-1 py-2 text-xs"><IconCart size={15} /> HipoBuy</button>
-              <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês (para “Nome do produto”)" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
-              <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
-            </>
-          )}
+          {/* Botão principal: abre o produto DIRETO na HipoBuy (com código de convite).
+              Usamos <a> para o navegador não bloquear como popup. */}
+          <a href={directUrl ?? BRAND.links.hipobuyDiy} target="_blank" rel="noopener noreferrer" className="btn btn-primary flex-1 py-2 text-xs">
+            <IconCart size={15} /> HipoBuy
+          </a>
+          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
+          <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
         </div>
       </div>
     </article>
