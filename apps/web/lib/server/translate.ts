@@ -49,8 +49,18 @@ async function translateBatch(texts: string[], dir: "pt-zh" | "zh-pt"): Promise<
     }
   }
   // MyMemory: sequencial com limite para não exceder a quota
-  const out: (string | null)[] = [];
-  for (const t of texts) out.push(await myMemoryOne(t, dir));
+  // MyMemory: paralelo com limite de concorrência (muito mais rápido que sequencial,
+  // sem disparar o limite de quota). ~6 pedidos ao mesmo tempo.
+  const out: (string | null)[] = new Array(texts.length);
+  const CONCURRENCY = 6;
+  let next = 0;
+  async function worker() {
+    while (next < texts.length) {
+      const idx = next++;
+      out[idx] = await myMemoryOne(texts[idx], dir);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, texts.length) }, worker));
   return out;
 }
 

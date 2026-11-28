@@ -5,6 +5,8 @@ import { queryToChinese, titlesToPt } from "@/lib/server/translate";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// A pesquisa envolve o actor externo + traduções; damos margem de tempo à função.
+export const maxDuration = 60;
 
 function clampInt(v: unknown, min: number, max: number, def: number) {
   const n = Math.round(Number(v));
