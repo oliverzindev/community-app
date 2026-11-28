@@ -31,7 +31,12 @@ export async function POST(req: Request) {
   const started = Date.now();
   try {
     const qZh = await queryToChinese(qPt);
-    const items = await searchMarketplace(marketplace, { q: qZh, page, limit: 30, sort });
+    let items = await searchMarketplace(marketplace, { q: qZh, page, limit: 30, sort });
+    // Marcas (macbook, iphone…) traduzem mal (ex.: "macbook"→"Mac Pro") e dão 0.
+    // Se o termo traduzido não encontra nada, tenta o termo original.
+    if (items.length === 0 && qPt && qPt.toLowerCase() !== qZh.toLowerCase()) {
+      items = await searchMarketplace(marketplace, { q: qPt, page, limit: 30, sort });
+    }
 
     // Tradução dos títulos ZH→PT (best-effort)
     const map = await titlesToPt(items.map((i) => i.title));
