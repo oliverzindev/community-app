@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     for (const it of items) it.titlePt = map[it.title] || it.title;
 
     return NextResponse.json(
-      { ok: true, provider: "xianyu", marketplace, query: qZh, items, tookMs: Date.now() - started } satisfies SearchResponse,
+      { ok: true, provider: marketplace, marketplace, query: qZh, items, tookMs: Date.now() - started } satisfies SearchResponse,
       { headers: { "cache-control": "no-store" } }
     );
   } catch (err: any) {
