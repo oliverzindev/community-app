@@ -6,8 +6,12 @@ export const BRAND = {
     "A Community Rep reúne a pesquisa de vários marketplaces chineses num só sítio, em português de Portugal, com preços em euros e compra através da HipoBuy.",
   links: {
     hipobuyInvite: "https://m.hipobuy.com/pages/register/index?inviteCode=F9WKIDYKC",
+    // Página de "Pedido Personalizado" (DIY) — é a via que funciona para o Xianyu,
+    // já que a HipoBuy não lê automaticamente os links do Xianyu/Goofish.
+    hipobuyDiy: "https://hipobuy.com/diy-order?inviteCode=F9WKIDYKC",
     discord: "https://discord.gg/SwQvSNMXRF"
-  }
+  },
+  inviteCode: "F9WKIDYKC"
 } as const;
 
 /** Paleta oficial (ver Design System). */

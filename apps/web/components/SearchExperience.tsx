@@ -180,8 +180,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </div>
             )}
             {!loading && !error && items && items.length > 0 && (
-              <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-                {items.map((p) => <ProductCard key={`${p.marketplace}-${p.id}`} product={p} rate={rate} />)}
+              <div className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:pr-2">
+                <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                  {items.map((p) => <ProductCard key={`${p.marketplace}-${p.id}`} product={p} rate={rate} />)}
+                </div>
               </div>
             )}
             {!loading && !error && !raw && (
@@ -199,9 +201,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">⚡ Como funciona?</h3>
             <ol className="mt-3 space-y-3">
               {[
-                ["1", "Pesquisa o produto", "Encontra em vários marketplaces da China."],
-                ["2", "Copia e compra", "Clica em “Comprar na HipoBuy” e o link é copiado."],
-                ["3", "Finaliza na HipoBuy", "Cola o link no Custom Order / Fill and Buy."]
+                ["1", "Pesquisa o produto", "Encontra o que queres no Xianyu, em português."],
+                ["2", "Clica em HipoBuy", "O link é copiado e abre o “Pedido Personalizado”."],
+                ["3", "Preenche e encomenda", "Cola o link em “Link do produto”, escreve o nome e envia."]
               ].map(([n, t, d]) => (
                 <li key={n} className="flex gap-3">
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-brand-600/20 text-xs font-bold text-brand-300">{n}</span>

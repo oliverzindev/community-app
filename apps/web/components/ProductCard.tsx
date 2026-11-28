@@ -17,7 +17,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(product.url);
-      toast("Link copiado ✓ — cola na HipoBuy");
+      toast("Link copiado ✓ — cola no campo “Link do produto” da HipoBuy");
     } catch {
       toast("Não foi possível copiar.", "err");
     }
@@ -26,8 +26,10 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
     try {
       await navigator.clipboard.writeText(product.url);
     } catch {}
-    window.open(BRAND.links.hipobuyInvite, "_blank", "noopener");
-    toast("Link copiado — abre a HipoBuy e cola para encomendar");
+    // A HipoBuy não lê o Xianyu automaticamente: abrimos o "Pedido Personalizado"
+    // (DIY), onde o cliente cola o link copiado e escreve o nome do produto.
+    window.open(BRAND.links.hipobuyDiy, "_blank", "noopener");
+    toast("Link copiado — na HipoBuy cola em “Link do produto” e escreve o nome");
   }
 
   return (
