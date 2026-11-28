@@ -55,8 +55,19 @@ async function joaGet(path: string, params: Record<string, string>, timeoutMs = 
   if (res.status === 401 || res.status === 403) { const e = new Error("Token JustOneAPI inválido."); (e as any).code = "AUTH"; throw e; }
   if (res.status === 402 || res.status === 429) { const e = new Error("Sem créditos/limite no JustOneAPI."); (e as any).code = "QUOTA"; throw e; }
   if (!res.ok) { const e = new Error(`JustOneAPI respondeu ${res.status}.`); (e as any).code = "PROVIDER"; throw e; }
-  try { return JSON.parse(text); }
+  let json: any;
+  try { json = JSON.parse(text); }
   catch { const e = new Error("Resposta do JustOneAPI ilegível."); (e as any).code = "PROVIDER"; throw e; }
+  // O JustOneAPI devolve HTTP 200 mesmo em erro (sem créditos, limite…), com
+  // code != 0. Sem isto, um erro de crédito aparecia como "sem resultados".
+  if (json && typeof json.code !== "undefined" && json.code !== 0) {
+    const msg = String(json.message || "").toLowerCase();
+    const quota = /quota|credit|balance|insufficient|not enough|余额|次数|free|trial|限额|欠费/.test(msg) || json.code === 1001 || json.code === 2001;
+    const e = new Error(quota ? "Sem créditos no JustOneAPI — carrega saldo no painel." : (json.message || `JustOneAPI code ${json.code}`));
+    (e as any).code = quota ? "QUOTA" : "PROVIDER";
+    throw e;
+  }
+  return json;
 }
 
 /** RAW — pesquisa. Devolve o JSON tal como vem (para inspeção/normalização). */
