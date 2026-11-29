@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BRAND } from "@community/shared";
 import { Logo } from "./Logo";
-import { IconHome, IconSearch, IconHeart, IconHistory, IconBook, IconDiscord, IconCart, IconUser } from "./icons";
+import { IconHome, IconSearch, IconHeart, IconHistory, IconBook, IconDiscord, IconCart } from "./icons";
+import { AccountButton } from "./AccountButton";
 
 const NAV = [
   { href: "/", label: "Início", icon: IconHome },
@@ -42,7 +43,7 @@ export function Nav() {
         <div className="flex items-center gap-2">
           <a href={BRAND.links.discord} target="_blank" rel="noopener noreferrer" className="btn btn-ghost hidden sm:inline-flex"><IconDiscord size={16} /> <span className="hidden xl:inline">Discord</span></a>
           <a href={BRAND.links.hipobuyInvite} target="_blank" rel="noopener noreferrer" className="btn btn-primary hidden sm:inline-flex"><IconCart size={16} /> <span className="hidden md:inline">Criar conta na HipoBuy</span></a>
-          <Link href="/login" aria-label="Conta" className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface2/60 text-muted hover:text-white"><IconUser size={18} /></Link>
+          <AccountButton />
         </div>
       </div>
     </header>

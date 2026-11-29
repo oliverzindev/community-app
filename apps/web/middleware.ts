@@ -1,40 +1,30 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+import { SUPABASE_URL, SUPABASE_ANON_KEY, supabaseReady } from "@/lib/supabase/config";
 
 /*
- * Portão privado do site (password partilhada).
- * Enquanto SITE_PASSWORD não estiver definido no servidor, o portão está
- * DESLIGADO (o site funciona normalmente) — assim nunca te trancas fora antes
- * de definir a password. Depois de definires SITE_PASSWORD no Vercel, todas as
- * páginas (e a /api/search) exigem a password; só ficam abertas as rotas que a
- * extensão precisa (/api/xianyu-detalhe, /api/rate) e a própria entrada.
+ * Renova a sessão do Supabase a cada pedido (não bloqueia nada — o site é
+ * aberto; o login é opcional). Se o Supabase ainda não estiver configurado,
+ * não faz nada.
  */
-const ABERTAS = ["/login", "/api/auth", "/api/xianyu-detalhe", "/api/rate"];
-
-async function tokenEsperado(pw: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("cr-gate:" + pw));
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 export async function middleware(req: NextRequest) {
-  const pw = process.env.SITE_PASSWORD;
-  if (!pw) return NextResponse.next(); // portão desligado até definires a password
+  if (!supabaseReady) return NextResponse.next();
 
-  const { pathname } = req.nextUrl;
-  if (ABERTAS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
-    return NextResponse.next();
-  }
-
-  const cookie = req.cookies.get("cr_gate")?.value;
-  if (cookie && cookie === (await tokenEsperado(pw))) return NextResponse.next();
-
-  const url = req.nextUrl.clone();
-  url.pathname = "/login";
-  url.searchParams.set("next", pathname + (req.nextUrl.search || ""));
-  return NextResponse.redirect(url);
+  let res = NextResponse.next({ request: req });
+  const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookies: {
+      getAll() {
+        return req.cookies.getAll();
+      },
+      setAll(list) {
+        list.forEach(({ name, value, options }) => res.cookies.set(name, value, options));
+      }
+    }
+  });
+  await supabase.auth.getUser();
+  return res;
 }
 
 export const config = {
-  // tudo menos ficheiros estáticos do Next e o favicon
   matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|robots.txt|sitemap.xml).*)"]
 };
