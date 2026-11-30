@@ -109,10 +109,10 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
           contents: [{ role: "user", parts: [{ inline_data: { mime_type: mimeType, data: imageBase64 } }, { text: PROMPT }] }],
           generationConfig: {
             responseMimeType: "application/json",
-            temperature: 0.2,
+            temperature: 0,
             maxOutputTokens: 2048, // o raciocínio interno também conta para este limite
-            // Lite aceita "minimal" (quase sem raciocínio); os Flash 3.7+ só aceitam a partir de "low"
-            ...(thinking ? { thinkingConfig: { thinkingLevel: isLite(model) ? "minimal" : "low" } } : {})
+            // "low": raciocínio curto — acerta melhor o modelo exato e continua rápido no Lite
+            ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {})
           }
         })
       });
