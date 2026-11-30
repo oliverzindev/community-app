@@ -329,10 +329,14 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
                     </p>
                   )}
 
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-faint hover:text-ink">
-                    <IconExternal size={13} /> Abrir o anúncio original no Xianyu
-                  </a>
                 </>
+              )}
+
+              {/* sempre disponível, mesmo que o detalhe não carregue */}
+              {(item?.url || product.url) && (
+                <a href={item?.url || product.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-faint hover:text-ink">
+                  <IconExternal size={13} /> Abrir o anúncio original no {product.marketplace === "xianyu" ? "Xianyu" : "marketplace"}
+                </a>
               )}
             </div>
           </div>
