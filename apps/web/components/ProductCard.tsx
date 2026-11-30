@@ -41,7 +41,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
       whileHover={reduce ? undefined : { y: -6, rotateX: 2.5, rotateY: -1.5 }}
       transition={{ type: "spring", stiffness: 320, damping: 26 }}
       style={{ transformPerspective: 900 }}
-      className="product-card card group flex flex-col overflow-hidden"
+      className="product-card card group flex h-full flex-col overflow-hidden"
     >
       <div className="relative aspect-square overflow-hidden bg-surface2">
         {img ? (
@@ -91,13 +91,15 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <h3 className="text-sm font-semibold leading-snug text-ink">
-          <button type="button" onClick={() => openDetail(product)} className="line-clamp-2 text-left transition-colors hover:text-brand-200" title={title}>
-            {title}
+        {/* Título: no máx. 2 linhas e 70 letras, sempre com a mesma altura.
+            (o limite de linhas tem de estar num <span>: em <button> os navegadores ignoram-no) */}
+        <h3 className="min-h-[2.6rem] text-sm font-semibold leading-snug text-ink">
+          <button type="button" onClick={() => openDetail(product)} className="block w-full text-left transition-colors hover:text-brand-200" title={title}>
+            <span className="line-clamp-2 break-words">{clip(title, 70)}</span>
           </button>
         </h3>
-        {(product.conditionKind || product.inspection) && (
-          <div className="flex flex-wrap gap-1">
+        {/* estado e inspeção numa única linha de altura fixa (vazia quando não há) */}
+        <div className="flex h-5 gap-1 overflow-hidden">
             {product.condition && (
               <span
                 title={product.condition}
@@ -113,26 +115,24 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
                 Com inspeção
               </span>
             )}
-          </div>
-        )}
-        {product.title && title !== product.title && (
-          <p className="line-clamp-1 text-xs text-faint" title={product.title}>{product.title}</p>
-        )}
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        </div>
+        <p className="h-4 truncate text-xs text-faint" title={product.title}>
+          {product.title && title !== product.title ? product.title : ""}
+        </p>
+        {/* preço em ¥ e € sempre em duas linhas fixas */}
+        <div className="leading-tight">
           {product.priceCny != null ? (
             <>
-              <span className="text-lg font-bold text-brand-300">{formatCny(product.priceCny)}</span>
-              {eur && <span className="text-sm font-semibold text-brand-500">≈ {eur}</span>}
+              <p className="truncate text-lg font-bold text-brand-300">{formatCny(product.priceCny)}</p>
+              <p className="h-5 truncate text-sm font-semibold text-brand-500">{eur ? `≈ ${eur}` : ""}</p>
             </>
           ) : (
-            <span className="text-sm text-faint">preço n/d</span>
+            <p className="h-[2.85rem] text-sm text-faint">preço n/d</p>
           )}
         </div>
-        {(product.sellerName || product.location) && (
-          <p className="truncate text-xs text-faint">
-            {[product.sellerName, product.sellerCredit && `crédito ${product.sellerCredit}`, product.location].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        <p className="h-4 truncate text-xs text-faint">
+          {[product.sellerName, product.sellerCredit && `crédito ${product.sellerCredit}`, product.location].filter(Boolean).join(" · ")}
+        </p>
         <div className="mt-auto flex gap-1.5 pt-1.5">
           {/* Botão principal: abre o produto DIRETO na HipoBuy (com código de convite).
               Usamos <a> para o navegador não bloquear como popup. */}
@@ -144,4 +144,13 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
       </div>
     </motion.article>
   );
+}
+
+/** Corta textos longos (os títulos do Xianyu são muitas vezes a descrição inteira). */
+function clip(text: string, max: number): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:–-]+$/, "") + "…";
 }

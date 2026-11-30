@@ -311,6 +311,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                     {items.map((p, i) => (
                       <motion.div
                         key={`${p.marketplace}-${p.id}`}
+                        className="h-full"
                         initial={reduce ? false : { opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}

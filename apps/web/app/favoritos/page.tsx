@@ -40,6 +40,7 @@ export default function FavoritosPage() {
             {items.map((p) => (
               <motion.div
                 key={`${p.marketplace}-${p.id}`}
+                className="h-full"
                 layout={!reduce}
                 exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
                 transition={{ duration: 0.25 }}
