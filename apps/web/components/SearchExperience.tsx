@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BRAND, type MarketplaceId, type Product, type SortKey } from "@community/shared";
 import { searchProducts, getRate } from "@/lib/api";
 import { pushHistory } from "@/lib/history";
@@ -21,6 +22,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const router = useRouter();
   const params = useSearchParams();
   const toast = useToast();
+  const reduce = useReducedMotion();
 
   const [q, setQ] = useState(params.get("q") || "");
   const [market, setMarket] = useState<MarketplaceId | "all">(((params.get("m") as MarketplaceId) || "xianyu") as MarketplaceId);
@@ -150,9 +152,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   return (
     <div>
       {showSearchBar && (
-        <form onSubmit={submit} className="card flex items-center gap-1.5 p-2 shadow-glow sm:gap-2 sm:p-2.5">
-          <span className="hidden pl-2 text-faint sm:block"><IconSearch size={20} /></span>
+        <form onSubmit={submit} role="search" className="search-panel card flex items-center gap-1.5 p-2 shadow-glow sm:gap-2 sm:p-2.5">
+          <span className="hidden pl-2 text-brand-300 sm:block"><IconSearch size={20} /></span>
           <input
+            aria-label="Pesquisar produto"
+            enterKeyHint="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Pesquisar produto…"
@@ -167,7 +171,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           >
             <IconCamera size={19} />
           </button>
-          <button className="btn btn-primary shrink-0 px-4 sm:px-6" type="submit">Pesquisar</button>
+          <button className="btn btn-primary shrink-0 px-4 sm:px-6" type="submit" disabled={loading}>
+            {loading ? <Spinner /> : null}
+            {loading ? "A pesquisar" : "Pesquisar"}
+          </button>
         </form>
       )}
 
@@ -207,6 +214,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             </div>
 
             {loading && <ResultsSkeleton />}
+            <div aria-live="polite" className="sr-only">{loading ? "A pesquisar…" : raw ? `${items?.length ?? 0} resultados` : ""}</div>
             {!loading && error && (
               <div className="card p-8 text-center"><p className="text-ink">{error}</p><p className="mt-1 text-sm text-faint">Tenta de novo ou muda os termos.</p></div>
             )}
@@ -217,13 +225,26 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </div>
             )}
             {!loading && !error && items && items.length > 0 && (
-              <div className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:pr-2">
-                <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-                  {items.map((p) => <ProductCard key={`${p.marketplace}-${p.id}`} product={p} rate={rate} />)}
+              <div className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 2xl:grid-cols-3">
+                  <AnimatePresence initial={!reduce}>
+                    {items.map((p, i) => (
+                      <motion.div
+                        key={`${p.marketplace}-${p.id}`}
+                        initial={reduce ? false : { opacity: 0, y: 16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.35, delay: reduce ? 0 : Math.min((i % 10) * 0.04, 0.32), ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <ProductCard product={p} rate={rate} />
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
                 </div>
                 {more && (
                   <div className="mt-4 flex justify-center">
-                    <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost px-6 py-2.5 text-sm disabled:opacity-60">
+                    <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost px-6 py-2.5 text-sm">
+                      {loadingMore && <Spinner />}
                       {loadingMore ? "A carregar…" : "Carregar mais 10"}
                     </button>
                   </div>
@@ -269,9 +290,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   );
 }
 
+function Spinner() {
+  return <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />;
+}
+
 function ResultsSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 2xl:grid-cols-3">
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="card overflow-hidden">
           <div className="skeleton aspect-square" />

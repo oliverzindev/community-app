@@ -27,8 +27,8 @@ export function Logo({ size = 32, withText = true }: { size?: number; withText?:
       <LogoMark size={size} />
       {withText && (
         <span className="flex flex-col leading-none">
-          <span className="text-[15px] font-extrabold tracking-tight text-ink">Community Rep</span>
-          <span className="text-[10px] font-medium text-faint">pesquisa &amp; compras</span>
+          <span className="whitespace-nowrap text-[15px] font-extrabold tracking-tight text-ink">Community Rep</span>
+          <span className="whitespace-nowrap text-[10px] font-medium text-faint">pesquisa &amp; compras</span>
         </span>
       )}
     </span>

@@ -6,24 +6,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        navy: "#071A38",
-        deep: "#102C52",
+        navy: "#06152E",
+        deep: "#0D274D",
         royal: "#2563EB",
         brand: {
           50: "#EFF6FF",
           100: "#DBEAFE",
+          200: "#BFDBFE",
           300: "#93C5FD",
           400: "#60A5FA",
           500: "#3B82F6",
           600: "#2563EB",
           700: "#1D4ED8"
         },
-        ink: "#EFF6FF",
-        muted: "#9FB3D1",
-        faint: "#64748B",
-        line: "#17315C",
-        surface: "#0B2140",
-        surface2: "#102C52"
+        ink: "#F8FAFC",
+        muted: "#A9BFE0",
+        faint: "#7F94B8",
+        line: "#1A3663",
+        surface: "#0A1F3F",
+        surface2: "#0D274D"
       },
       fontFamily: {
         sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
@@ -35,8 +36,9 @@ const config: Config = {
         "3xl": "24px"
       },
       boxShadow: {
-        card: "0 12px 40px rgba(2, 8, 23, 0.45)",
-        glow: "0 0 0 1px rgba(37,99,235,0.35), 0 12px 40px rgba(37,99,235,0.18)"
+        card: "0 1px 0 rgba(255,255,255,0.04) inset, 0 18px 44px -12px rgba(1, 6, 20, 0.7)",
+        lift: "0 1px 0 rgba(255,255,255,0.06) inset, 0 28px 60px -18px rgba(1, 6, 20, 0.85), 0 0 0 1px rgba(96,165,250,0.22)",
+        glow: "0 0 0 1px rgba(59,130,246,0.35), 0 16px 44px -10px rgba(37,99,235,0.35)"
       },
       keyframes: {
         "fade-up": {

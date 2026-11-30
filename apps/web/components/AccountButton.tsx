@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { IconUser } from "./icons";
 
@@ -50,18 +51,28 @@ export function AccountButton() {
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label="A tua conta"
-        className="grid h-10 w-10 place-items-center rounded-full bg-royal text-sm font-bold text-white transition-transform active:scale-95"
+        aria-expanded={open}
+        className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-b from-brand-500 to-brand-700 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_6px_14px_-6px_rgba(37,99,235,.8)] transition-transform active:scale-95"
       >
         {email[0]?.toUpperCase() || "?"}
       </button>
+      <AnimatePresence>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+        <motion.div
+          initial={{ opacity: 0, y: -6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -4, scale: 0.98 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          style={{ transformOrigin: "top right" }}
+          className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lift backdrop-blur-md"
+        >
           <p className="truncate border-b border-line px-4 py-3 text-xs text-muted">{email}</p>
           <button onClick={sair} className="w-full px-4 py-3 text-left text-sm text-ink transition-colors hover:bg-surface2">
             Sair
           </button>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }

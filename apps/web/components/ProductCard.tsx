@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { BRAND, formatCny, toEur, isHttps, type Product } from "@community/shared";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
@@ -7,6 +8,8 @@ import { IconHeart, IconLink, IconCart } from "./icons";
 
 export function ProductCard({ product, rate }: { product: Product; rate: number | null }) {
   const [fav, setFav] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const reduce = useReducedMotion();
   const toast = useToast();
   useEffect(() => setFav(isFavorite(product.id)), [product.id]);
 
@@ -51,15 +54,33 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   }
 
   return (
-    <article className="card group flex flex-col overflow-hidden transition-transform duration-200 hover:-translate-y-0.5">
+    <motion.article
+      whileHover={reduce ? undefined : { y: -6, rotateX: 2.5, rotateY: -1.5 }}
+      transition={{ type: "spring", stiffness: 320, damping: 26 }}
+      style={{ transformPerspective: 900 }}
+      className="product-card card group flex flex-col overflow-hidden"
+    >
       <div className="relative aspect-square overflow-hidden bg-surface2">
         {img ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt={title} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          <img
+            src={img}
+            alt={title}
+            loading="lazy"
+            // imagens em cache podem carregar antes da hidratação: verifica `complete`
+            ref={(el) => {
+              if (el?.complete && !loaded) setLoaded(true);
+            }}
+            onLoad={() => setLoaded(true)}
+            onError={() => setLoaded(true)}
+            className={`product-img h-full w-full object-cover group-hover:scale-[1.06] ${loaded ? "opacity-100" : "opacity-0"}`}
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-3xl text-faint">🛍️</div>
         )}
-        <span className="absolute left-2 top-2 chip bg-navy/80 capitalize">{product.marketplace}</span>
+        {img && !loaded && <div className="skeleton absolute inset-0" aria-hidden />}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-navy/70 to-transparent" />
+        <span className="chip absolute left-2 top-2 bg-navy/80 capitalize backdrop-blur">{product.marketplace}</span>
         <button
           onClick={() => {
             const now = toggleFavorite(product);
@@ -67,7 +88,8 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
             toast(now ? "Guardado nos favoritos ★" : "Removido dos favoritos");
           }}
           aria-label={fav ? "Remover dos favoritos" : "Guardar nos favoritos"}
-          className={`absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full border border-line bg-navy/80 transition-colors ${
+          aria-pressed={fav}
+          className={`absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full border border-line bg-navy/80 backdrop-blur transition-[color,transform] duration-200 active:scale-90 ${
             fav ? "text-rose-400" : "text-muted hover:text-white"
           }`}
         >
@@ -82,7 +104,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         {product.title && title !== product.title && (
           <p className="line-clamp-1 text-xs text-faint" title={product.title}>{product.title}</p>
         )}
-        <div className="flex items-baseline gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           {product.priceCny != null ? (
             <>
               <span className="text-lg font-bold text-brand-300">{formatCny(product.priceCny)}</span>
@@ -97,16 +119,16 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
             {[product.sellerName, product.sellerCredit && `crédito ${product.sellerCredit}`, product.location].filter(Boolean).join(" · ")}
           </p>
         )}
-        <div className="mt-auto flex gap-2 pt-1.5">
+        <div className="mt-auto flex gap-1.5 pt-1.5">
           {/* Botão principal: abre o produto DIRETO na HipoBuy (com código de convite).
               Usamos <a> para o navegador não bloquear como popup. */}
-          <a href={directUrl ?? BRAND.links.hipobuyDiy} target="_blank" rel="noopener noreferrer" className="btn btn-primary flex-1 py-2 text-xs">
+          <a href={directUrl ?? BRAND.links.hipobuyDiy} target="_blank" rel="noopener noreferrer" className="btn btn-primary min-w-0 flex-1 px-2.5 py-2 text-xs">
             <IconCart size={15} /> HipoBuy
           </a>
-          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês" className="btn btn-ghost px-2.5 py-2 text-xs font-semibold">中文</button>
-          <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost px-3 py-2"><IconLink size={15} /></button>
+          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês" className="btn btn-ghost shrink-0 px-2 py-2 text-xs font-semibold">中文</button>
+          <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost shrink-0 px-2.5 py-2"><IconLink size={15} /></button>
         </div>
       </div>
-    </article>
+    </motion.article>
   );
 }

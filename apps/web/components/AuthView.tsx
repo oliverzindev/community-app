@@ -79,10 +79,10 @@ export function AuthView({ mode }: { mode: Mode }) {
   return (
     <div className="relative mx-auto flex min-h-[calc(100vh-4rem)] max-w-5xl items-center px-4 py-10">
       {/* aurora de fundo, discreta */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-royal/25 blur-[90px]" />
-        <div className="absolute -right-10 bottom-0 h-72 w-72 rounded-full bg-[#F6C915]/10 blur-[100px]" />
-      </div>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(closest-side_at_25%_40%,rgba(37,99,235,.22),transparent),radial-gradient(closest-side_at_85%_85%,rgba(96,165,250,.1),transparent)]"
+      />
 
       <motion.div
         initial={false}
@@ -111,7 +111,7 @@ export function AuthView({ mode }: { mode: Mode }) {
               Pesquisa o Xianyu sem complicações e encomenda pela HipoBuy — preços já em euros, do teu lado.
             </p>
             <div className="mt-7 flex items-center gap-2 text-xs text-faint">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#F6C915]" />
+              <span className="status-dot" />
               Feito para a comunidade lusófona
             </div>
           </div>

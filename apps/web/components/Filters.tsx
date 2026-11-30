@@ -43,10 +43,11 @@ export function Filters({
       </h3>
 
       <div className="mt-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-faint">Preço (EUR)</p>
+        <p className="label">Preço (EUR)</p>
         <div className="mt-2 flex gap-2">
           <input
             inputMode="decimal"
+            aria-label="Preço mínimo em euros"
             value={value.priceMin}
             onChange={(e) => onChange({ ...value, priceMin: e.target.value })}
             placeholder="€ Mín."
@@ -54,6 +55,7 @@ export function Filters({
           />
           <input
             inputMode="decimal"
+            aria-label="Preço máximo em euros"
             value={value.priceMax}
             onChange={(e) => onChange({ ...value, priceMax: e.target.value })}
             placeholder="€ Máx."
@@ -63,7 +65,7 @@ export function Filters({
       </div>
 
       <div className="mt-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-faint">Marketplace</p>
+        <p className="label">Marketplace</p>
         <div className="mt-2 space-y-1">
           {MARKETPLACES.map((m) => (
             <label
@@ -87,7 +89,7 @@ export function Filters({
       </div>
 
       <div className="mt-5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-faint">Estado</p>
+        <p className="label">Estado</p>
         <div className="mt-2 space-y-1">
           {CONDS.map((c) => (
             <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-sm hover:bg-surface2/50">
@@ -103,7 +105,7 @@ export function Filters({
         </div>
       </div>
 
-      <button onClick={onApply} className="btn btn-primary btn-block mt-5 w-full">⇅ Aplicar filtros</button>
+      <button onClick={onApply} className="btn btn-primary mt-5 w-full">Aplicar filtros</button>
     </aside>
   );
 }

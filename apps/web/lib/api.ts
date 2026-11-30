@@ -28,7 +28,8 @@ export async function searchProducts(req: SearchRequest, signal?: AbortSignal): 
 }
 
 export async function getRate(): Promise<RateInfo> {
-  if (!API) return { rate: null };
+  // API vazia = mesma origem: a rota /api/rate deste site responde. (Antes havia
+  // aqui um `if (!API) return null` que desligava a conversão para euros.)
   try {
     const res = await fetch(`${API}/api/rate`);
     const d = await res.json();

@@ -13,8 +13,8 @@ const COLS = [
 export function Footer() {
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-20 border-t border-line/70 bg-navy/60">
-      <div className="container-app grid gap-10 py-12 md:grid-cols-5">
+    <footer className="mt-20 border-t border-line/70 bg-[linear-gradient(180deg,rgba(6,21,46,.4),rgba(4,14,32,.9))]">
+      <div className="container-app grid gap-10 py-12 md:grid-cols-6">
         <div className="md:col-span-2">
           <Logo />
           <p className="mt-3 max-w-xs text-sm text-muted">A tua plataforma de compras internacionais da comunidade.</p>
@@ -22,7 +22,7 @@ export function Footer() {
         </div>
         {COLS.map((c) => (
           <div key={c.h}>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-faint">{c.h}</h4>
+            <h4 className="text-sm font-semibold text-ink">{c.h}</h4>
             <ul className="mt-3 space-y-2 text-sm text-muted">
               {c.links.map(([href, label], i) => (
                 <li key={i}>
