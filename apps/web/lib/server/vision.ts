@@ -52,7 +52,10 @@ async function availableModels(key: string): Promise<string[]> {
   if (modelCache && Date.now() - modelCache.at < 6 * 3600_000) return modelCache.models;
   let found: string[] = [];
   try {
-    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
+      headers: { "x-goog-api-key": key },
+      signal: AbortSignal.timeout(5000)
+    });
     if (res.ok) {
       const j: any = await res.json();
       found = (j?.models || [])
@@ -83,9 +86,14 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
 
   let lastErr: VisionError | null = null;
   const MODELS = await availableModels(key);
-  for (const model of MODELS) {
+  const started = Date.now();
+  let thinking = true; // "low": raciocínio mínimo, resposta rápida
+  for (let i = 0; i < MODELS.length; i++) {
+    const model = MODELS[i];
+    const left = 52000 - (Date.now() - started); // a rota tem 60 s no Vercel
+    if (left < 5000) break;
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 25000);
+    const timer = setTimeout(() => ac.abort(), left);
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -93,7 +101,12 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
         signal: ac.signal,
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ inline_data: { mime_type: mimeType, data: imageBase64 } }, { text: PROMPT }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 300 }
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.2,
+            maxOutputTokens: 2048, // o raciocínio interno também conta para este limite
+            ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {})
+          }
         })
       });
       if (res.status === 404) {
@@ -103,6 +116,11 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
       if (res.status === 429) throw new VisionError("QUOTA", "Limite de pesquisas por foto atingido por agora. Tenta daqui a pouco.", await googleError(res, model));
       if (res.status === 400 || res.status === 403) {
         const detail = await googleError(res, model);
+        if (thinking && /thinking/i.test(detail)) {
+          thinking = false; // modelo sem suporte a thinkingLevel: repete sem ele
+          i--;
+          continue;
+        }
         if (/API key|API_KEY|permission|PERMISSION/i.test(detail)) throw new VisionError("BAD_KEY", "A chave do Gemini não é válida.", detail);
         throw new VisionError("BAD_IMAGE", "Não foi possível ler esta imagem. Experimenta outra foto.", detail);
       }

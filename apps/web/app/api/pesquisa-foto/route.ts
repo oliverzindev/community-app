@@ -8,7 +8,7 @@ import { photoToQuery, visionConfigured, VisionError } from "@/lib/server/vision
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 40;
+export const maxDuration = 60;
 
 const MAX_B64 = 3_000_000; // ~2,2 MB de imagem; o site já comprime antes de enviar
 const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
