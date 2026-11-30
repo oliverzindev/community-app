@@ -7,15 +7,15 @@ import { searchProducts, getRate } from "@/lib/api";
 import { pushHistory } from "@/lib/history";
 import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
-import { Filters, emptyFilters, conditionOf, type FilterState } from "./Filters";
+import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord } from "./icons";
 
 const SORTS: { v: SortKey; label: string }[] = [
   { v: "relevance", label: "Relevância" },
   { v: "newest", label: "Mais recentes" },
-  { v: "price_asc", label: "Preço ↑" },
-  { v: "price_desc", label: "Preço ↓" }
+  { v: "price_asc", label: "Preço: mais baixo" },
+  { v: "price_desc", label: "Preço: mais alto" }
 ];
 
 export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boolean }) {
@@ -128,7 +128,6 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     if (!raw) return null;
     const min = parseFloat(applied.priceMin.replace(",", ".")) || null;
     const max = parseFloat(applied.priceMax.replace(",", ".")) || null;
-    const conds = Object.entries(applied.conditions).filter(([, v]) => v).map(([k]) => k);
     return raw.filter((p) => {
       if (min != null || max != null) {
         if (p.priceCny == null || !rate) return false;
@@ -136,11 +135,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         if (min != null && eur < min) return false;
         if (max != null && eur > max) return false;
       }
-      if (conds.length) {
-        const c = conditionOf(`${p.titlePt || ""} ${p.title || ""}`);
-        if (!c || !conds.includes(c)) return false;
-      }
-      return true;
+      return matchesConditions(p, applied.conditions);
     });
   }, [raw, applied, rate]);
 
@@ -203,10 +198,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                 <select
                   value={sort}
                   onChange={(e) => {
-                    setSort(e.target.value as SortKey);
-                    if (raw) run(q, market, e.target.value as SortKey);
+                    const s = e.target.value as SortKey;
+                    setSort(s);
+                    // repete a ÚLTIMA pesquisa feita (não o texto meio escrito na caixa)
+                    const last = lastSearch.current.q || q;
+                    if (raw && last) run(last, market, s);
                   }}
-                  className="input w-36 py-2 text-sm"
+                  className="input w-44 py-2 text-sm"
                 >
                   {SORTS.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
                 </select>
@@ -221,7 +219,17 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {!loading && !error && items && items.length === 0 && (
               <div className="card p-10 text-center text-muted">
                 <p className="text-ink">{raw && raw.length ? "Nenhum resultado com estes filtros." : "Sem resultados."}</p>
-                <p className="mt-1 text-sm text-faint">{raw && raw.length ? "Ajusta o preço ou o estado à esquerda." : "Experimenta outros termos."}</p>
+                <p className="mt-1 text-sm text-faint">
+                  {raw && raw.length
+                    ? `Nenhum dos ${raw.length} produtos carregados corresponde. Carrega mais ou ajusta o preço e o estado.`
+                    : "Experimenta outros termos."}
+                </p>
+                {raw && raw.length > 0 && more && (
+                  <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost mt-5 px-6 py-2.5 text-sm">
+                    {loadingMore && <Spinner />}
+                    {loadingMore ? "A carregar…" : "Carregar mais resultados"}
+                  </button>
+                )}
               </div>
             )}
             {!loading && !error && items && items.length > 0 && (

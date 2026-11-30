@@ -15,6 +15,14 @@ export interface Product {
   sellerId?: string;
   sellerCredit?: string;
   location?: string;
+  /** Estado oficial do anúncio no Xianyu, original (ex.: 几乎全新) e em PT. */
+  condition?: string;
+  conditionPt?: string;
+  /** novo = 全新; usado = qualquer outro estado declarado. Ausente se o anúncio não declarar. */
+  conditionKind?: "novo" | "usado";
+  /** Anúncio com inspeção oficial do Xianyu (验货宝). */
+  inspection?: boolean;
+  freeShipping?: boolean;
 }
 
 export type SortKey = "relevance" | "newest" | "price_asc" | "price_desc";

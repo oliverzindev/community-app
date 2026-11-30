@@ -84,6 +84,44 @@ export function detailRaw(itemId: string): Promise<any> {
 
 interface SearchReq { q: string; page: number; limit: number; sort: string; }
 
+/** Valores de ordenação aceites pela JustOneAPI (confirmados contra a API real). */
+const JOA_SORT: Record<string, string> = {
+  relevance: "",
+  newest: "newest",
+  price_asc: "price_asc",
+  price_desc: "price_desc"
+};
+
+/** Estado oficial do Xianyu (etiqueta 36) → PT. */
+const CONDITION_PT: Record<string, string> = {
+  全新: "Novo",
+  全新未拆: "Novo, selado",
+  几乎全新: "Quase novo",
+  细微使用痕迹: "Marcas de uso ligeiras",
+  轻微使用痕迹: "Marcas de uso ligeiras",
+  明显使用痕迹: "Marcas de uso visíveis",
+  细微磕碰划痕: "Pequenos riscos",
+  少量磕碰划痕: "Alguns riscos",
+  明显磕碰划痕: "Riscos visíveis",
+  重度使用痕迹: "Muito usado"
+};
+
+/** Lê as etiquetas fishTags de um resultado: estado (labelId 36), inspeção (1182) e portes (2061). */
+function readTags(ex: any): Pick<Product, "condition" | "conditionPt" | "conditionKind" | "inspection" | "freeShipping"> {
+  const tags: { id: string; text: string }[] = [];
+  for (const region of Object.values<any>(ex?.fishTags || {})) {
+    for (const t of region?.tagList || []) tags.push({ id: String(t?.data?.labelId ?? ""), text: String(t?.data?.content ?? "") });
+  }
+  const cond = tags.find((t) => t.id === "36" && t.text)?.text;
+  return {
+    condition: cond,
+    conditionPt: cond ? CONDITION_PT[cond] || undefined : undefined,
+    conditionKind: cond ? (/^全新/.test(cond) ? "novo" : "usado") : undefined,
+    inspection: tags.some((t) => t.id === "1182" || t.text === "验货宝"),
+    freeShipping: tags.some((t) => t.id === "2061" || t.text === "包邮")
+  };
+}
+
 /** Extrai imagem principal + lista a partir de um item da pesquisa. */
 function pickImages(dp: any, ex: any): { image: string; images: string[] } {
   let images: string[] = [];
@@ -123,7 +161,8 @@ export function normalizeSearch(resp: any): Product[] {
       images,
       sellerName: dp.userNick ? String(dp.userNick) : undefined,
       sellerId: cp.seller_id ? String(cp.seller_id) : undefined,
-      location: ex.area ? String(ex.area) : undefined
+      location: ex.area ? String(ex.area) : undefined,
+      ...readTags(ex)
     });
   }
   return out;
@@ -131,9 +170,18 @@ export function normalizeSearch(resp: any): Product[] {
 
 /** Pesquisa no Xianyu via JustOneAPI (hospedado, sem login). */
 export async function searchXianyuJoa(req: SearchReq): Promise<Product[]> {
-  const resp = await searchRaw(req.q, req.page);
-  const items = normalizeSearch(resp);
-  return items.slice(0, req.limit);
+  const resp = await searchRaw(req.q, req.page, JOA_SORT[req.sort] ?? "");
+  const items = normalizeSearch(resp).slice(0, req.limit);
+  // o Xianyu ordena no total, mas dentro da página há pequenas trocas: alinha-as
+  if (req.sort === "price_asc" || req.sort === "price_desc") {
+    const dir = req.sort === "price_asc" ? 1 : -1;
+    items.sort((a, b) => {
+      if (a.priceCny == null) return 1; // sem preço vai sempre para o fim
+      if (b.priceCny == null) return -1;
+      return (a.priceCny - b.priceCny) * dir;
+    });
+  }
+  return items;
 }
 
 /** Detalhe de um anúncio no formato dos blocos do goofish (itemDO, sellerDO,

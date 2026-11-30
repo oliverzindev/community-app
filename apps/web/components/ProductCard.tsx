@@ -96,6 +96,25 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
             {title}
           </button>
         </h3>
+        {(product.conditionKind || product.inspection) && (
+          <div className="flex flex-wrap gap-1">
+            {product.condition && (
+              <span
+                title={product.condition}
+                className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                  product.conditionKind === "novo" ? "bg-emerald-500/15 text-emerald-300" : "bg-surface2 text-muted"
+                }`}
+              >
+                {product.conditionPt || product.condition}
+              </span>
+            )}
+            {product.inspection && (
+              <span title="验货宝 — inspeção oficial do Xianyu" className="rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-200">
+                Com inspeção
+              </span>
+            )}
+          </div>
+        )}
         {product.title && title !== product.title && (
           <p className="line-clamp-1 text-xs text-faint" title={product.title}>{product.title}</p>
         )}

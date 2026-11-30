@@ -1,5 +1,5 @@
 "use client";
-import { MARKETPLACES, type MarketplaceId } from "@community/shared";
+import { MARKETPLACES, type MarketplaceId, type Product } from "@community/shared";
 import { MarketLogo } from "./MarketLogo";
 
 export type Conditions = { novo: boolean; usado: boolean; inspecao: boolean };
@@ -19,10 +19,10 @@ export function emptyFilters(): FilterState {
   };
 }
 
-const CONDS: { key: keyof Conditions; label: string }[] = [
-  { key: "novo", label: "Novo" },
-  { key: "usado", label: "Usado" },
-  { key: "inspecao", label: "Com inspeção" }
+const CONDS: { key: keyof Conditions; label: string; hint: string }[] = [
+  { key: "novo", label: "Novo", hint: "Estado “全新” declarado no Xianyu" },
+  { key: "usado", label: "Usado", hint: "Inclui “quase novo” e com marcas de uso" },
+  { key: "inspecao", label: "Com inspeção", hint: "Verificado pelo serviço 验货宝 do Xianyu" }
 ];
 
 export function Filters({
@@ -92,14 +92,17 @@ export function Filters({
         <p className="label">Estado</p>
         <div className="mt-2 space-y-1">
           {CONDS.map((c) => (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1.5 text-sm hover:bg-surface2/50">
+            <label key={c.key} className="flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-1.5 text-sm hover:bg-surface2/50">
               <input
                 type="checkbox"
                 checked={value.conditions[c.key]}
                 onChange={(e) => onChange({ ...value, conditions: { ...value.conditions, [c.key]: e.target.checked } })}
-                className="h-4 w-4 accent-royal"
+                className="mt-0.5 h-4 w-4 accent-royal"
               />
-              {c.label}
+              <span className="flex flex-col">
+                <span>{c.label}</span>
+                <span className="text-[11px] leading-4 text-faint">{c.hint}</span>
+              </span>
             </label>
           ))}
         </div>
@@ -110,11 +113,19 @@ export function Filters({
   );
 }
 
-/** Deteção best-effort do estado a partir do texto do anúncio. */
-export function conditionOf(text: string): keyof Conditions | null {
-  const t = text.toLowerCase();
-  if (/inspe|验货|verifica/.test(t)) return "inspecao";
-  if (/novo|new|selad|全新|por abrir|lacrad/.test(t)) return "novo";
-  if (/usado|used|como novo|二手|seminov/.test(t)) return "usado";
-  return null;
+/**
+ * Aplica os filtros de estado com os dados oficiais do anúncio:
+ * - Novo/Usado vêm da etiqueta de estado do Xianyu (conditionKind).
+ *   Com os dois marcados, aceita qualquer um dos dois.
+ * - "Com inspeção" é um requisito extra (验货宝), combinável com Novo/Usado.
+ * Anúncios que não declaram estado não passam num filtro de estado.
+ */
+export function matchesConditions(p: Product, c: Conditions): boolean {
+  if (c.novo || c.usado) {
+    if (!p.conditionKind) return false;
+    if (p.conditionKind === "novo" && !c.novo) return false;
+    if (p.conditionKind === "usado" && !c.usado) return false;
+  }
+  if (c.inspecao && !p.inspection) return false;
+  return true;
 }
