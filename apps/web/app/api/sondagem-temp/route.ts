@@ -8,7 +8,14 @@ const KEY = "b6a32eddc7822304248f53ad";
 
 function prices(resp: any) {
   const rl = resp?.data?.resultList || [];
-  return rl.map((n: any) => n?.data?.item?.main?.exContent?.detailParams?.soldPrice).filter(Boolean).slice(0, 12);
+  return rl
+    .map((n: any) => {
+      const a = n?.data?.item?.main?.clickParam?.args || {};
+      const t = Number(a.publishTime);
+      return t ? new Date(t).toISOString().slice(0, 10) : null;
+    })
+    .filter(Boolean)
+    .slice(0, 10);
 }
 
 export async function GET(req: Request) {
