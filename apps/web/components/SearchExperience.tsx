@@ -5,11 +5,12 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BRAND, type MarketplaceId, type Product, type SortKey } from "@community/shared";
 import { searchProducts, getRate } from "@/lib/api";
 import { pushHistory } from "@/lib/history";
+import { compressImage, identifyPhoto } from "@/lib/photo";
 import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { useToast } from "./Toast";
-import { IconSearch, IconCamera, IconDiscord } from "./icons";
+import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
 const SORTS: { v: SortKey; label: string }[] = [
   { v: "relevance", label: "Relevância" },
@@ -39,14 +40,18 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [loadingMore, setLoadingMore] = useState(false);
   const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
   const abortRef = useRef<AbortController | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [photo, setPhoto] = useState<{ preview: string; label?: string; queryZh?: string; status: "reading" | "done" } | null>(null);
 
   useEffect(() => {
     getRate().then((r) => setRate(r.rate));
   }, []);
 
   const run = useCallback(
-    async (query: string, m: MarketplaceId | "all", s: SortKey) => {
+    async (query: string, m: MarketplaceId | "all", s: SortKey, apiQuery?: string) => {
+      // query = o que se mostra/guarda; apiQuery = termos enviados (ex.: chinês vindo da foto)
       if (query.trim().length < 2) return;
+      const sent = (apiQuery || query).trim();
       const mk: MarketplaceId = m === "all" ? "xianyu" : m;
       abortRef.current?.abort();
       const ac = new AbortController();
@@ -56,7 +61,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       pushHistory(query.trim(), mk);
       router.replace(`/pesquisa?q=${encodeURIComponent(query)}&m=${mk}`, { scroll: false });
       try {
-        const res = await searchProducts({ q: query.trim(), marketplace: mk, sort: s }, ac.signal);
+        const res = await searchProducts({ q: sent, marketplace: mk, sort: s }, ac.signal);
         if (!res.ok) {
           setError(res.error || "Erro na pesquisa.");
           setRaw([]);
@@ -65,7 +70,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           setRaw(list);
           setPage(1);
           setMore(list.length >= 10); // página cheia → pode haver mais
-          lastSearch.current = { q: query.trim(), mk, s };
+          lastSearch.current = { q: sent, mk, s };
           setMeta(`${list.length} produtos${res.cached ? " · cache" : res.tookMs ? ` · ${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
         }
       } catch (e) {
@@ -141,7 +146,30 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    setPhoto(null);
     run(q, market, sort);
+  }
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    let img: Awaited<ReturnType<typeof compressImage>>;
+    try {
+      img = await compressImage(file);
+    } catch {
+      toast("Não consegui abrir esta imagem. Usa uma foto JPG ou PNG.", "err");
+      return;
+    }
+    setPhoto({ preview: img.previewUrl, status: "reading" });
+    const r = await identifyPhoto(img.base64, img.mime);
+    if (!r.ok || !r.queryZh) {
+      setPhoto(null);
+      toast(r.error || "Não foi possível reconhecer a foto.", "err");
+      return;
+    }
+    setPhoto({ preview: img.previewUrl, label: r.labelPt, queryZh: r.queryZh, status: "done" });
+    const label = r.labelPt || r.queryZh;
+    setQ(label);
+    run(label, market, sort, r.queryZh);
   }
 
   return (
@@ -158,13 +186,25 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             className="min-w-0 flex-1 bg-transparent px-2 py-2 text-ink outline-none placeholder:text-faint sm:px-1"
             maxLength={100}
           />
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              onPhoto(e.target.files?.[0]);
+              e.target.value = ""; // permite escolher a mesma foto outra vez
+            }}
+          />
           <button
             type="button"
-            onClick={() => toast("Pesquisa por imagem — em breve (precisa de fornecedor compatível).")}
-            aria-label="Pesquisar por imagem"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface2/60 hover:text-white"
+            onClick={() => fileRef.current?.click()}
+            disabled={photo?.status === "reading"}
+            aria-label="Pesquisar por foto"
+            title="Pesquisar por foto"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-brand-300 transition-colors hover:bg-surface2/60 hover:text-white disabled:opacity-60"
           >
-            <IconCamera size={19} />
+            {photo?.status === "reading" ? <Spinner /> : <IconCamera size={19} />}
           </button>
           <button className="btn btn-primary shrink-0 px-4 sm:px-6" type="submit" disabled={loading}>
             {loading ? <Spinner /> : null}
@@ -172,6 +212,38 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           </button>
         </form>
       )}
+
+      <AnimatePresence>
+        {photo && (
+          <motion.div
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="card mt-3 flex items-center gap-3 p-2.5 pr-3"
+            aria-live="polite"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.preview} alt="Foto enviada" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+            <div className="min-w-0 flex-1 text-sm">
+              {photo.status === "reading" ? (
+                <p className="text-ink">A reconhecer o produto na foto…</p>
+              ) : (
+                <>
+                  <p className="truncate text-ink">
+                    Pesquisa pela foto: <span className="font-semibold">{photo.label}</span>
+                  </p>
+                  <p className="truncate text-xs text-faint" lang="zh">Termos no Xianyu: {photo.queryZh}</p>
+                </>
+              )}
+            </div>
+            {photo.status === "done" && (
+              <button type="button" onClick={() => setPhoto(null)} aria-label="Fechar" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-surface2/60 hover:text-white">
+                <IconClose size={15} />
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="mt-5 flex flex-col gap-5 lg:flex-row">
         {/* Filtros */}
@@ -202,7 +274,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                     setSort(s);
                     // repete a ÚLTIMA pesquisa feita (não o texto meio escrito na caixa)
                     const last = lastSearch.current.q || q;
-                    if (raw && last) run(last, market, s);
+                    if (raw && last) run(q.trim().length >= 2 ? q : last, market, s, last);
                   }}
                   className="input w-44 py-2 text-sm"
                 >
