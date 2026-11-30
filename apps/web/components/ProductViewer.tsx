@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatCny, toEur, isHttps, xianyuItemUrl, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
 import { getRate } from "@/lib/api";
-import { hipobuyUrl } from "@/lib/hipobuy";
+import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
 import { IconCart, IconChevron, IconClose, IconExternal, IconHeart, IconLink } from "./icons";
@@ -63,32 +63,38 @@ export function ProductViewerProvider({ children }: { children: ReactNode }) {
 
 type State = { status: "loading" } | { status: "ok"; item: ProductDetail } | { status: "error"; error: string };
 
-function ProductModal({ product, rate, onClose }: { product: Product; rate: number | null; onClose: () => void }) {
-  const reduce = useReducedMotion();
+export type DetailState = State;
+
+/**
+ * Conteúdo do detalhe (galeria, preço, ações, especificações, descrição, vendedor).
+ * Usado na janela por cima da pesquisa e na página partilhável /produto/[id].
+ */
+export function ProductDetailBody({
+  product,
+  rate,
+  state,
+  onRetry,
+  insetForClose = false
+}: {
+  product: Product;
+  rate: number | null;
+  state: State;
+  onRetry?: () => void;
+  /** deixa espaço para o botão de fechar da janela */
+  insetForClose?: boolean;
+}) {
   const toast = useToast();
-  const [state, setState] = useState<State>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
   const [img, setImg] = useState(0);
   const [showOriginal, setShowOriginal] = useState(false);
   const [fav, setFav] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const supported = product.marketplace === "xianyu";
 
-  useEffect(() => setFav(isFavorite(product.id)), [product.id]);
-
   useEffect(() => {
-    if (!supported) {
-      setState({ status: "error", error: "O detalhe completo só está disponível para o Xianyu, por agora." });
-      return;
-    }
-    const ac = new AbortController();
-    setState({ status: "loading" });
-    fetch(`/api/produto?id=${encodeURIComponent(product.id)}&m=${product.marketplace}`, { signal: ac.signal })
-      .then((r) => r.json() as Promise<ProductDetailResponse>)
-      .then((d) => setState(d.ok && d.item ? { status: "ok", item: d.item } : { status: "error", error: d.error || "Não foi possível carregar o detalhe." }))
-      .catch((e) => e.name !== "AbortError" && setState({ status: "error", error: "Sem ligação. Verifica a internet e tenta de novo." }));
-    return () => ac.abort();
-  }, [product.id, product.marketplace, supported, attempt]);
+    const sync = () => setFav(isFavorite(product.id));
+    sync();
+    window.addEventListener("ca:favorites", sync);
+    return () => window.removeEventListener("ca:favorites", sync);
+  }, [product.id]);
 
   const item = state.status === "ok" ? state.item : null;
   const images = (item?.images.length ? item.images : [product.image, ...(product.images || [])]).filter(isHttps);
@@ -99,69 +105,25 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
   const eur = toEur(price, rate);
   const buyUrl = hipobuyUrl(product.id, product.marketplace);
 
-  // bloqueia o scroll da página e devolve o foco ao fechar
-  useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
-    return () => {
-      document.body.style.overflow = overflow;
-      prev?.focus?.();
-    };
-  }, []);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
       if (e.key === "ArrowRight") setImg((i) => Math.min(i + 1, uniqueImages.length - 1));
       if (e.key === "ArrowLeft") setImg((i) => Math.max(i - 1, 0));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, uniqueImages.length]);
+  }, [uniqueImages.length]);
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(xianyuItemUrl(item?.url || product.url));
-      toast("Link copiado ✓");
+      await navigator.clipboard.writeText(productShareUrl(product));
+      toast("Link do produto copiado ✓");
     } catch {
       toast("Não foi possível copiar.", "err");
     }
   }
 
   return (
-    <motion.div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
-    >
-      <div className="absolute inset-0 bg-[#020a1a]/75 backdrop-blur-sm" onClick={onClose} aria-hidden />
-
-      <motion.div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 40, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={reduce ? { opacity: 0 } : { opacity: 0, y: 30, scale: 0.98 }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[26px] border border-line bg-surface shadow-lift outline-none sm:max-h-[90vh] sm:rounded-[26px]"
-      >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Fechar"
-          className="absolute right-3 top-3 z-20 grid h-10 w-10 place-items-center rounded-full border border-line bg-navy/85 text-ink backdrop-blur transition-colors hover:border-brand-500/60 hover:text-white"
-        >
-          <IconClose size={18} />
-        </button>
-
-        <div className="overflow-y-auto overscroll-contain">
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
             {/* Galeria */}
             <div className="min-w-0 bg-navy/60 p-3 sm:p-4 md:sticky md:top-0 md:self-start">
@@ -217,7 +179,7 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
 
             {/* Informação */}
             <div className="flex min-w-0 flex-col gap-5 p-5 sm:p-7">
-              <div className="pr-10">
+              <div className={insetForClose ? "pr-10" : ""}>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="chip capitalize">{product.marketplace}</span>
                   {item && !item.available && <span className="chip border-rose-500/40 text-rose-300">Já vendido ou retirado</span>}
@@ -272,8 +234,8 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
               {state.status === "error" && (
                 <div className="rounded-2xl border border-line bg-navy/40 p-4 text-sm">
                   <p className="text-ink">{state.error}</p>
-                  {supported && (
-                    <button type="button" onClick={() => setAttempt((a) => a + 1)} className="btn btn-ghost mt-3 text-sm">
+                  {supported && onRetry && (
+                    <button type="button" onClick={onRetry} className="btn btn-ghost mt-3 text-sm">
                       Tentar de novo
                     </button>
                   )}
@@ -340,6 +302,85 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
               )}
             </div>
           </div>
+  );
+}
+
+function ProductModal({ product, rate, onClose }: { product: Product; rate: number | null; onClose: () => void }) {
+  const reduce = useReducedMotion();
+  const toast = useToast();
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const supported = product.marketplace === "xianyu";
+
+  useEffect(() => {
+    if (!supported) {
+      setState({ status: "error", error: "O detalhe completo só está disponível para o Xianyu, por agora." });
+      return;
+    }
+    const ac = new AbortController();
+    setState({ status: "loading" });
+    fetch(`/api/produto?id=${encodeURIComponent(product.id)}&m=${product.marketplace}`, { signal: ac.signal })
+      .then((r) => r.json() as Promise<ProductDetailResponse>)
+      .then((d) => setState(d.ok && d.item ? { status: "ok", item: d.item } : { status: "error", error: d.error || "Não foi possível carregar o detalhe." }))
+      .catch((e) => e.name !== "AbortError" && setState({ status: "error", error: "Sem ligação. Verifica a internet e tenta de novo." }));
+    return () => ac.abort();
+  }, [product.id, product.marketplace, supported, attempt]);
+
+  const item = state.status === "ok" ? state.item : null;
+  const title = item?.titlePt || product.titlePt || item?.title || product.title;
+
+  // bloqueia o scroll da página e devolve o foco ao fechar
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      prev?.focus?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <motion.div
+      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      <div className="absolute inset-0 bg-[#020a1a]/75 backdrop-blur-sm" onClick={onClose} aria-hidden />
+
+      <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        initial={reduce ? { opacity: 0 } : { opacity: 0, y: 40, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduce ? { opacity: 0 } : { opacity: 0, y: 30, scale: 0.98 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        className="relative flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[26px] border border-line bg-surface shadow-lift outline-none sm:max-h-[90vh] sm:rounded-[26px]"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar"
+          className="absolute right-3 top-3 z-20 grid h-10 w-10 place-items-center rounded-full border border-line bg-navy/85 text-ink backdrop-blur transition-colors hover:border-brand-500/60 hover:text-white"
+        >
+          <IconClose size={18} />
+        </button>
+
+        <div className="overflow-y-auto overscroll-contain">
+          <ProductDetailBody product={product} rate={rate} state={state} onRetry={() => setAttempt((a) => a + 1)} insetForClose />
         </div>
       </motion.div>
     </motion.div>
