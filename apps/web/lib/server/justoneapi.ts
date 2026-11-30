@@ -135,9 +135,15 @@ function pickImages(dp: any, ex: any): { image: string; images: string[] } {
     const arr = JSON.parse(dp?.imageInfos || "[]");
     if (Array.isArray(arr)) images = arr.map((x: any) => https(x?.majorUrl || x?.url)).filter(Boolean);
   } catch { /* ignore */ }
-  const first = https(ex?.dislikeFeedback?.itemPicUrl) || images[0] || "";
+  const first = https(ex?.dislikeFeedback?.itemPicUrl) || https(ex?.picUrl) || images[0] || "";
   if (first && !images.includes(first)) images.unshift(first);
   return { image: first, images: images.slice(0, 8) };
+}
+
+/** Texto de um richTitle (lista de blocos Image/Text) do goofish. */
+function richTitleText(rt: any): string {
+  if (!Array.isArray(rt)) return "";
+  return rt.filter((b: any) => b?.type === "Text").map((b: any) => String(b?.data?.text || "")).join(" ").trim();
 }
 
 /** Normaliza a resposta de pesquisa do JustOneAPI (formato goofish pc.search) → Product[]. */
@@ -152,20 +158,26 @@ export function normalizeSearch(resp: any): Product[] {
     const ex = main.exContent || {};
     const dp = ex.detailParams || {};
     const cp = (main.clickParam && main.clickParam.args) || {};
-    const id = String(dp.itemId || cp.id || "");
+    const id = String(dp.itemId || ex.itemId || cp.id || "");
     if (!id || seen.has(id)) continue;
+    // Alguns anúncios vêm num formato mais novo, sem detailParams: o título e o
+    // vendedor estão diretamente em exContent (title / richTitle / userNickName).
+    const title = String(dp.title || ex.title || richTitleText(ex.richTitle) || "").trim();
+    const price = toPrice(dp.soldPrice ?? cp.price ?? ex.price);
+    // cartões que não são produtos (ex.: "大家都在搜", sugestões de pesquisa)
+    if (!title || price == null) continue;
     seen.add(id);
     const { image, images } = pickImages(dp, ex);
     out.push({
       id,
       marketplace: "xianyu" as MarketplaceId,
       url: `https://h5.m.goofish.com/item?id=${id}`, // abre no telemóvel sem login
-      title: String(dp.title || "").slice(0, 300),
-      priceCny: toPrice(dp.soldPrice ?? cp.price),
+      title: title.slice(0, 300),
+      priceCny: price,
       originalPriceCny: null,
       image,
       images,
-      sellerName: dp.userNick ? String(dp.userNick) : undefined,
+      sellerName: dp.userNick || ex.userNickName ? String(dp.userNick || ex.userNickName) : undefined,
       sellerId: cp.seller_id ? String(cp.seller_id) : undefined,
       location: ex.area ? String(ex.area) : undefined,
       ...readTags(ex)
