@@ -96,6 +96,11 @@ const JOA_SORT: Record<string, string> = {
 const CONDITION_PT: Record<string, string> = {
   全新: "Novo",
   全新未拆: "Novo, selado",
+  全新未拆封: "Novo, selado",
+  全新仅拆封: "Novo, só aberto",
+  屏幕破损或外壳破碎: "Ecrã ou carcaça partidos",
+  有维修: "Já reparado",
+  功能异常: "Com avarias",
   几乎全新: "Quase novo",
   细微使用痕迹: "Marcas de uso ligeiras",
   轻微使用痕迹: "Marcas de uso ligeiras",
@@ -115,7 +120,8 @@ function readTags(ex: any): Pick<Product, "condition" | "conditionPt" | "conditi
   const cond = tags.find((t) => t.id === "36" && t.text)?.text;
   return {
     condition: cond,
-    conditionPt: cond ? CONDITION_PT[cond] || undefined : undefined,
+    // estado desconhecido: mostra "Novo"/"Usado" (o original fica no tooltip do selo)
+    conditionPt: cond ? CONDITION_PT[cond] || (/^全新/.test(cond) ? "Novo" : "Usado") : undefined,
     conditionKind: cond ? (/^全新/.test(cond) ? "novo" : "usado") : undefined,
     inspection: tags.some((t) => t.id === "1182" || t.text === "验货宝"),
     freeShipping: tags.some((t) => t.id === "2061" || t.text === "包邮")
