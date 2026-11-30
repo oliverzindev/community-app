@@ -17,7 +17,10 @@ const SPEC_PT: Record<string, string> = {
   品牌: "Marca",
   型号: "Modelo",
   存储容量: "Armazenamento",
-  内存: "Memória RAM",
+  // no Xianyu, 内存/内存容量 é quase sempre o armazenamento (ex.: 128GB); a RAM é 运行内存
+  内存: "Armazenamento",
+  内存容量: "Armazenamento",
+  机身内存: "Armazenamento",
   运行内存: "Memória RAM",
   版本: "Versão",
   成色: "Estado",
