@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BRAND, type MarketplaceId, type Product, type SortKey } from "@community/shared";
 import { searchProducts, getRate } from "@/lib/api";
@@ -21,6 +21,7 @@ const SORTS: { v: SortKey; label: string }[] = [
 
 export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boolean }) {
   const router = useRouter();
+  const pathname = usePathname();
   const params = useSearchParams();
   const toast = useToast();
   const reduce = useReducedMotion();
@@ -41,6 +42,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  // leva a página até à zona dos produtos (no telemóvel os filtros ficam por cima)
+  const scrollToResults = useCallback(() => {
+    requestAnimationFrame(() =>
+      resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
+    );
+  }, [reduce]);
   const [photo, setPhoto] = useState<{ preview: string; label?: string; queryZh?: string; status: "reading" | "done" } | null>(null);
 
   useEffect(() => {
@@ -53,13 +62,22 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       if (query.trim().length < 2) return;
       const sent = (apiQuery || query).trim();
       const mk: MarketplaceId = m === "all" ? "xianyu" : m;
+      // t = termos realmente enviados (ex.: chinês vindo da foto), para a página de pesquisa os reutilizar
+      const t = apiQuery && apiQuery !== query ? `&t=${encodeURIComponent(apiQuery)}` : "";
+      const url = `/pesquisa?q=${encodeURIComponent(query)}&m=${mk}${t}`;
+      // Fora de /pesquisa (ex.: início) só navega: a página de pesquisa faz a pesquisa
+      // uma única vez (antes eram duas, e cada uma gasta créditos do fornecedor).
+      if (pathname !== "/pesquisa") {
+        router.push(url, { scroll: false });
+        return;
+      }
       abortRef.current?.abort();
       const ac = new AbortController();
       abortRef.current = ac;
       setLoading(true);
       setError(null);
       pushHistory(query.trim(), mk);
-      router.replace(`/pesquisa?q=${encodeURIComponent(query)}&m=${mk}`, { scroll: false });
+      router.replace(url, { scroll: false });
       try {
         const res = await searchProducts({ q: sent, marketplace: mk, sort: s }, ac.signal);
         if (!res.ok) {
@@ -82,7 +100,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         setLoading(false);
       }
     },
-    [router]
+    [router, pathname]
   );
 
   const loadMore = useCallback(async () => {
@@ -117,7 +135,21 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
   useEffect(() => {
     const iq = params.get("q");
-    if (iq) run(iq, ((params.get("m") as MarketplaceId) || "xianyu"), "relevance");
+    if (iq) run(iq, ((params.get("m") as MarketplaceId) || "xianyu"), "relevance", params.get("t") || undefined);
+    // vindo de uma pesquisa feita noutra página (ex.: início): repõe a foto e desce até aos produtos
+    try {
+      const saved = sessionStorage.getItem("cr-photo");
+      if (saved) {
+        sessionStorage.removeItem("cr-photo");
+        setPhoto({ ...JSON.parse(saved), status: "done" });
+      }
+      if (sessionStorage.getItem("cr-scroll")) {
+        sessionStorage.removeItem("cr-scroll");
+        setTimeout(scrollToResults, 50);
+      }
+    } catch {
+      /* armazenamento indisponível: segue sem isto */
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -144,10 +176,25 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     });
   }, [raw, applied, rate]);
 
+  // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
+  // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
+  function afterSearchStarted(photoInfo?: { preview: string; label?: string; queryZh?: string }) {
+    if (pathname === "/pesquisa") return scrollToResults();
+    try {
+      sessionStorage.setItem("cr-scroll", "1");
+      if (photoInfo) sessionStorage.setItem("cr-photo", JSON.stringify(photoInfo));
+    } catch {
+      /* sem armazenamento: a nova página abre no topo */
+    }
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (q.trim().length < 2) return;
     setPhoto(null);
+    (document.activeElement as HTMLElement | null)?.blur?.(); // fecha o teclado do telemóvel
     run(q, market, sort);
+    afterSearchStarted();
   }
 
   async function onPhoto(file: File | undefined) {
@@ -170,6 +217,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     const label = r.labelPt || r.queryZh;
     setQ(label);
     run(label, market, sort, r.queryZh);
+    afterSearchStarted({ preview: img.previewUrl, label: r.labelPt, queryZh: r.queryZh });
   }
 
   return (
@@ -255,7 +303,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         <div className="min-w-0 flex-1">
           <MarketplaceTabs value={market} onChange={setMarket} />
 
-          <div className="mt-4">
+          <div ref={resultsRef} className="mt-4 scroll-mt-20">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="text-sm text-muted">
                 {raw && raw.length > 0 && (

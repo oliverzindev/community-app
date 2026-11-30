@@ -6,7 +6,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { formatCny, toEur, isHttps, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
+import { formatCny, toEur, isHttps, xianyuItemUrl, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
 import { getRate } from "@/lib/api";
 import { hipobuyUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
@@ -123,7 +123,7 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(item?.url || product.url);
+      await navigator.clipboard.writeText(xianyuItemUrl(item?.url || product.url));
       toast("Link copiado ✓");
     } catch {
       toast("Não foi possível copiar.", "err");
@@ -334,7 +334,7 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
 
               {/* sempre disponível, mesmo que o detalhe não carregue */}
               {(item?.url || product.url) && (
-                <a href={item?.url || product.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-faint hover:text-ink">
+                <a href={xianyuItemUrl(item?.url || product.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-faint hover:text-ink">
                   <IconExternal size={13} /> Abrir o anúncio original no {product.marketplace === "xianyu" ? "Xianyu" : "marketplace"}
                 </a>
               )}

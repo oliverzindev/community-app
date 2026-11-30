@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { formatCny, toEur, isHttps, type Product } from "@community/shared";
+import { formatCny, toEur, isHttps, xianyuItemUrl, type Product } from "@community/shared";
 import { hipobuyUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
@@ -29,7 +29,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(product.url);
+      await navigator.clipboard.writeText(xianyuItemUrl(product.url));
       toast("Link copiado ✓ — cola no campo “Link do produto” da HipoBuy");
     } catch {
       toast("Não foi possível copiar.", "err");

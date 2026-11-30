@@ -37,7 +37,7 @@ function firstHttps(...vals: unknown[]): string {
 
 function itemUrl(id: unknown, url: unknown): string {
   if (typeof url === "string" && /goofish\.com\/item/.test(url)) return url.split("&")[0];
-  if (id) return `https://www.goofish.com/item?id=${encodeURIComponent(String(id))}`;
+  if (id) return `https://h5.m.goofish.com/item?id=${encodeURIComponent(String(id))}`; // sem login no telemóvel
   return "";
 }
 

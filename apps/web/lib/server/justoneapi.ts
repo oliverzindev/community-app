@@ -159,7 +159,7 @@ export function normalizeSearch(resp: any): Product[] {
     out.push({
       id,
       marketplace: "xianyu" as MarketplaceId,
-      url: `https://www.goofish.com/item?id=${id}`,
+      url: `https://h5.m.goofish.com/item?id=${id}`, // abre no telemóvel sem login
       title: String(dp.title || "").slice(0, 300),
       priceCny: toPrice(dp.soldPrice ?? cp.price),
       originalPriceCny: null,

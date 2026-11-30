@@ -14,3 +14,14 @@ export function toEur(priceCny: number | null | undefined, rate: number | null |
 export function isHttps(u: unknown): u is string {
   return typeof u === "string" && /^https:\/\//.test(u);
 }
+
+/**
+ * Link do anúncio original no Xianyu que funciona em todos os dispositivos:
+ * o endereço móvel (h5.m.goofish.com) abre no telemóvel SEM pedir login, e no
+ * computador redireciona sozinho para www.goofish.com. Converte também links
+ * antigos (ex.: favoritos guardados com www.goofish.com).
+ */
+export function xianyuItemUrl(idOrUrl: string): string {
+  const m = /^\d+$/.test(idOrUrl) ? [null, idOrUrl] : idOrUrl.match(/goofish\.com\/item\?(?:.*&)?id=(\d+)/);
+  return m ? `https://h5.m.goofish.com/item?id=${m[1]}` : idOrUrl;
+}

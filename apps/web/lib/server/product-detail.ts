@@ -122,7 +122,7 @@ export function normalizeDetail(id: string, b: any): ProductDetail {
   return {
     id,
     marketplace: "xianyu",
-    url: `https://www.goofish.com/item?id=${id}`,
+    url: `https://h5.m.goofish.com/item?id=${id}`, // abre no telemóvel sem login
     title: String(it.title || ""),
     desc: String(it.desc || "").trim(),
     priceCny: num(it.soldPrice ?? it.defaultPrice),
