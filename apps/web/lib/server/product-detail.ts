@@ -153,13 +153,19 @@ export function normalizeDetail(id: string, b: any): ProductDetail {
   };
 }
 
+/** "Apple/苹果" → "Apple": marcas com nome latino não se traduzem (苹果 = maçã). */
+function latinBrand(value: string): string | undefined {
+  const m = value.match(/^([A-Za-z0-9][\w .&'+-]*)\s*\/\s*[\u3400-\u9fff]/);
+  return m ? m[1].trim() : undefined;
+}
+
 /** Preenche os campos *Pt. Falhas de tradução deixam o original (nunca rebentam o pedido). */
 async function translateDetail(d: ProductDetail): Promise<ProductDetail> {
-  const specsTodo = d.specs.filter((sp) => !SPEC_PT[sp.label] || !VALUE_PT[sp.value]);
+  const specsTodo = d.specs.filter((sp) => !SPEC_PT[sp.label] || !(VALUE_PT[sp.value] || latinBrand(sp.value)));
   const tagsTodo = d.tags.filter((t) => !TAG_PT[t.text]);
   const free = [
     d.desc,
-    ...specsTodo.flatMap((sp) => [SPEC_PT[sp.label] ? "" : sp.label, VALUE_PT[sp.value] ? "" : sp.value]),
+    ...specsTodo.flatMap((sp) => [SPEC_PT[sp.label] ? "" : sp.label, VALUE_PT[sp.value] || latinBrand(sp.value) ? "" : sp.value]),
     ...tagsTodo.map((t) => t.text),
     d.seller?.creditText || "",
     d.location || ""
@@ -189,7 +195,7 @@ async function translateDetail(d: ProductDetail): Promise<ProductDetail> {
     specs: d.specs.map((sp) => ({
       ...sp,
       labelPt: SPEC_PT[sp.label] || translated.get(sp)?.l,
-      valuePt: VALUE_PT[sp.value] || translated.get(sp)?.v
+      valuePt: VALUE_PT[sp.value] || latinBrand(sp.value) || translated.get(sp)?.v
     })),
     tags: d.tags.map((t) => ({ ...t, textPt: TAG_PT[t.text] || tagOut.get(t.text) })),
     location: locationPt && locationPt !== d.location ? `${locationPt} (${d.location})` : d.location,
