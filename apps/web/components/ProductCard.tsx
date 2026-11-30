@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { BRAND, formatCny, toEur, isHttps, type Product } from "@community/shared";
+import { formatCny, toEur, isHttps, type Product } from "@community/shared";
+import { AnimatePresence } from "framer-motion";
+import { hipobuyUrl } from "@/lib/hipobuy";
+import { ProductModal } from "./ProductModal";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
 import { IconHeart, IconLink, IconCart } from "./icons";
@@ -9,6 +12,7 @@ import { IconHeart, IconLink, IconCart } from "./icons";
 export function ProductCard({ product, rate }: { product: Product; rate: number | null }) {
   const [fav, setFav] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const toast = useToast();
   useEffect(() => setFav(isFavorite(product.id)), [product.id]);
@@ -17,37 +21,12 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const img = isHttps(product.image) ? product.image : "";
   const title = product.titlePt || product.title;
 
-  // Link direto de produto na HipoBuy. Códigos: 1688=0, Weidian=2, Taobao/Tmall=1;
-  // o Xianyu/Goofish entra pelo canal 1 + &evoFrom=xianyu (mesmo formato da EVO).
-  const directUrl = product.id
-    ? (() => {
-        const m = product.marketplace;
-        const code = m === "e1688" ? 0 : m === "weidian" ? 2 : 1;
-        let u = `https://hipobuy.com/product/${code}/${encodeURIComponent(product.id)}?inviteCode=${BRAND.inviteCode}`;
-        if (m === "xianyu") u += "&evoFrom=xianyu";
-        return u;
-      })()
-    : null;
+  const directUrl = hipobuyUrl(product.marketplace, product.id);
 
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(product.url);
       toast("Link copiado ✓ — cola no campo “Link do produto” da HipoBuy");
-    } catch {
-      toast("Não foi possível copiar.", "err");
-    }
-  }
-  async function copyName() {
-    // Nome original em chinês — é o que o comprador na China entende melhor;
-    // cola-se no campo "Nome do produto" do Pedido Personalizado.
-    const name = (product.title || product.titlePt || "").trim();
-    if (!name) {
-      toast("Sem nome para copiar.", "err");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(name);
-      toast("Nome em chinês copiado ✓ — cola em “Nome do produto”");
     } catch {
       toast("Não foi possível copiar.", "err");
     }
@@ -58,7 +37,11 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
       whileHover={reduce ? undefined : { y: -6, rotateX: 2.5, rotateY: -1.5 }}
       transition={{ type: "spring", stiffness: 320, damping: 26 }}
       style={{ transformPerspective: 900 }}
-      className="product-card card group flex flex-col overflow-hidden"
+      onClick={(e) => {
+        // abre os detalhes, exceto quando o clique é num botão/link do cartão
+        if (!(e.target as HTMLElement).closest("a,button")) setOpen(true);
+      }}
+      className="product-card card group flex cursor-pointer flex-col overflow-hidden"
     >
       <div className="relative aspect-square overflow-hidden bg-surface2">
         {img ? (
@@ -80,6 +63,9 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         )}
         {img && !loaded && <div className="skeleton absolute inset-0" aria-hidden />}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-navy/70 to-transparent" />
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          <span className="rounded-full border border-brand-400/30 bg-navy/85 px-3 py-1 text-xs font-semibold text-ink backdrop-blur">Ver detalhes</span>
+        </span>
         <span className="chip absolute left-2 top-2 bg-navy/80 capitalize backdrop-blur">{product.marketplace}</span>
         <button
           onClick={() => {
@@ -98,8 +84,16 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-ink" title={title}>
-          {title}
+        <h3 className="text-sm font-semibold leading-snug text-ink">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            className="line-clamp-2 text-left transition-colors hover:text-brand-200"
+            title={title}
+          >
+            {title}
+          </button>
         </h3>
         {product.title && title !== product.title && (
           <p className="line-clamp-1 text-xs text-faint" title={product.title}>{product.title}</p>
@@ -122,13 +116,13 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         <div className="mt-auto flex gap-1.5 pt-1.5">
           {/* Botão principal: abre o produto DIRETO na HipoBuy (com código de convite).
               Usamos <a> para o navegador não bloquear como popup. */}
-          <a href={directUrl ?? BRAND.links.hipobuyDiy} target="_blank" rel="noopener noreferrer" className="btn btn-primary min-w-0 flex-1 px-2.5 py-2 text-xs">
+          <a href={directUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary min-w-0 flex-1 px-2.5 py-2 text-xs">
             <IconCart size={15} /> HipoBuy
           </a>
-          <button onClick={copyName} aria-label="Copiar nome em chinês" title="Copiar nome em chinês" className="btn btn-ghost shrink-0 px-2 py-2 text-xs font-semibold">中文</button>
           <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost shrink-0 px-2.5 py-2"><IconLink size={15} /></button>
         </div>
       </div>
+      <AnimatePresence>{open && <ProductModal product={product} rate={rate} onClose={() => setOpen(false)} />}</AnimatePresence>
     </motion.article>
   );
 }

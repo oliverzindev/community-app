@@ -45,3 +45,57 @@ export interface RateInfo {
   date?: string | null;
   source?: string | null;
 }
+
+/** Especificação de um anúncio (ex.: Marca → Nintendo). */
+export interface ProductSpec {
+  label: string;
+  labelPt?: string;
+  value: string;
+  valuePt?: string;
+}
+
+/** Detalhe completo de um anúncio, normalizado e traduzido no servidor. */
+export interface ProductDetail {
+  id: string;
+  marketplace: MarketplaceId;
+  url: string;
+  title: string;
+  titlePt?: string;
+  description: string;
+  descriptionPt?: string;
+  priceCny: number | null;
+  priceMaxCny?: number | null;
+  shippingCny?: number | null;
+  images: string[];
+  specs: ProductSpec[];
+  status?: string;
+  wantCount?: number | null;
+  favoriteCount?: number | null;
+  viewCount?: number | null;
+  stock?: number | null;
+  createdAt?: number | null;
+  seller?: {
+    name: string;
+    avatar?: string;
+    city?: string;
+    soldCount?: number | null;
+    itemCount?: number | null;
+    positiveRate?: string;
+    replyRate?: string;
+    replyTime?: string;
+    lastSeen?: string;
+    memberDays?: number | null;
+    verified?: boolean;
+    business?: boolean;
+    bio?: string;
+    bioPt?: string;
+  };
+}
+
+export interface ProductDetailResponse {
+  ok: boolean;
+  item?: ProductDetail;
+  cached?: boolean;
+  error?: string;
+  code?: string;
+}

@@ -1,0 +1,14 @@
+import { BRAND, type MarketplaceId } from "@community/shared";
+
+/**
+ * Link direto do produto na HipoBuy, com o convite da comunidade.
+ * Códigos: 1688=0, Weidian=2, Taobao/Tmall=1; o Xianyu/Goofish entra pelo
+ * canal 1 + &evoFrom=xianyu. Sem id, cai no "Pedido Personalizado".
+ */
+export function hipobuyUrl(marketplace: MarketplaceId, id?: string | null): string {
+  if (!id) return BRAND.links.hipobuyDiy;
+  const code = marketplace === "e1688" ? 0 : marketplace === "weidian" ? 2 : 1;
+  let u = `https://hipobuy.com/product/${code}/${encodeURIComponent(id)}?inviteCode=${BRAND.inviteCode}`;
+  if (marketplace === "xianyu") u += "&evoFrom=xianyu";
+  return u;
+}

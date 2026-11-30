@@ -1,4 +1,4 @@
-import type { SearchRequest, SearchResponse, RateInfo } from "@community/shared";
+import type { SearchRequest, SearchResponse, RateInfo, ProductDetailResponse } from "@community/shared";
 
 /**
  * Cliente da API Community Rep.
@@ -36,5 +36,15 @@ export async function getRate(): Promise<RateInfo> {
     return { rate: d.rate ?? null, date: d.date ?? null, source: d.source ?? null };
   } catch {
     return { rate: null };
+  }
+}
+
+export async function getProductDetail(id: string, signal?: AbortSignal): Promise<ProductDetailResponse> {
+  try {
+    const res = await fetch(`${API}/api/produto?id=${encodeURIComponent(id)}`, { signal });
+    return (await res.json()) as ProductDetailResponse;
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    return { ok: false, error: "Não foi possível contactar a Community Rep.", code: "NETWORK" };
   }
 }
