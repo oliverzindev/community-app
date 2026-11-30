@@ -22,14 +22,18 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   if (sp.get("k") !== KEY) return NextResponse.json({ ok: false }, { status: 404 });
   const q = sp.get("q") || "iphone 15";
-  if (sp.get("mode") === "fields") {
-    const r = await searchRaw(q, 1);
+  if (sp.get("mode") === "tags") {
+    const r = await searchRaw(q, Number(sp.get("page") || 1), sp.get("sort") || "");
     const rl = r?.data?.resultList || [];
-    const items = rl.slice(0, 6).map((n: any) => {
+    const items = rl.map((n: any) => {
       const main = n?.data?.item?.main || {};
       const ex = main.exContent || {};
-      const strip = (o: any) => JSON.parse(JSON.stringify(o || {}, (k, v) => (typeof v === "string" && v.length > 160 ? v.slice(0, 160) : v)));
-      return { ex: strip({ ...ex, detailParams: undefined, dislikeFeedback: undefined }), dp: strip(ex.detailParams), args: strip(main.clickParam?.args) };
+      const a = main.clickParam?.args || {};
+      const ft = ex.fishTags || {};
+      const regions: Record<string, string[]> = {};
+      for (const [k, v] of Object.entries<any>(ft)) regions[k] = (v?.tagList || []).map((t: any) => `${t?.data?.labelId}:${t?.data?.content || t?.data?.url?.slice(-40) || ""}`);
+      const other = Object.keys(ex).filter((k) => !["detailParams", "dislikeFeedback", "fishTags", "fishTagCustomParam"].includes(k));
+      return { title: String(ex.detailParams?.title || "").slice(0, 50), tag: a.tag, tagname: a.tagname, regions, exKeys: other, argKeys: Object.keys(a).filter((k) => /yan|insp|check|quality|serv|cert/i.test(k)) };
     });
     return NextResponse.json({ ok: true, items });
   }
