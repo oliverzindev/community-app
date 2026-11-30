@@ -18,10 +18,22 @@ export interface PhotoQuery {
 
 export class VisionError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  /** detalhe técnico (status + mensagem da Google), nunca inclui a chave */
+  detail?: string;
+  constructor(code: string, message: string, detail?: string) {
     super(message);
     this.code = code;
+    this.detail = detail;
   }
+}
+
+async function googleError(res: Response, model: string): Promise<string> {
+  const t = await res.text().catch(() => "");
+  let msg = t;
+  try {
+    msg = JSON.parse(t)?.error?.message || t;
+  } catch { /* texto simples */ }
+  return `HTTP ${res.status} (${model}): ${String(msg).slice(0, 200)}`;
 }
 
 export const visionConfigured = () => Boolean(process.env.GEMINI_API_KEY);
@@ -57,16 +69,21 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
         })
       });
       if (res.status === 404) {
-        lastErr = new VisionError("MODEL", `Modelo ${model} indisponível`);
+        lastErr = new VisionError("MODEL", `Modelo ${model} indisponível`, await googleError(res, model));
         continue; // tenta o próximo modelo
       }
-      if (res.status === 429) throw new VisionError("QUOTA", "Limite de pesquisas por foto atingido por agora. Tenta daqui a pouco.");
+      if (res.status === 429) throw new VisionError("QUOTA", "Limite de pesquisas por foto atingido por agora. Tenta daqui a pouco.", await googleError(res, model));
       if (res.status === 400 || res.status === 403) {
-        const body = await res.text();
-        if (/API key|API_KEY|permission/i.test(body)) throw new VisionError("BAD_KEY", "A chave do Gemini não é válida.");
-        throw new VisionError("BAD_IMAGE", "Não foi possível ler esta imagem. Experimenta outra foto.");
+        const detail = await googleError(res, model);
+        if (/API key|API_KEY|permission|PERMISSION/i.test(detail)) throw new VisionError("BAD_KEY", "A chave do Gemini não é válida.", detail);
+        throw new VisionError("BAD_IMAGE", "Não foi possível ler esta imagem. Experimenta outra foto.", detail);
       }
-      if (!res.ok) throw new VisionError("PROVIDER", "O serviço de reconhecimento falhou. Tenta de novo.");
+      if (res.status === 503 || res.status === 500) {
+        // sobrecarga momentânea da Google: tenta o próximo modelo
+        lastErr = new VisionError("PROVIDER", "O serviço de reconhecimento está sobrecarregado. Tenta de novo.", await googleError(res, model));
+        continue;
+      }
+      if (!res.ok) throw new VisionError("PROVIDER", "O serviço de reconhecimento falhou. Tenta de novo.", await googleError(res, model));
 
       const json: any = await res.json();
       const text: string = (json?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || "").join("");

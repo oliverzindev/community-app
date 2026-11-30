@@ -13,8 +13,9 @@ export const maxDuration = 40;
 const MAX_B64 = 3_000_000; // ~2,2 MB de imagem; o site já comprime antes de enviar
 const MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-function fail(code: string, error: string, status: number) {
-  return NextResponse.json({ ok: false, code, error }, { status, headers: { "cache-control": "no-store" } });
+function fail(code: string, error: string, status: number, detail?: string) {
+  if (detail) console.error("[pesquisa-foto]", code, detail);
+  return NextResponse.json({ ok: false, code, error, detail }, { status, headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(req: Request) {
@@ -38,6 +39,6 @@ export async function POST(req: Request) {
   } catch (e: any) {
     const ve = e instanceof VisionError ? e : new VisionError("UNKNOWN", "Erro no reconhecimento da foto.");
     const status = ve.code === "QUOTA" ? 429 : ve.code === "TIMEOUT" ? 504 : ve.code === "BAD_IMAGE" ? 400 : 502;
-    return fail(ve.code, ve.message, status);
+    return fail(ve.code, ve.message, status, ve.detail);
   }
 }
