@@ -38,8 +38,35 @@ async function googleError(res: Response, model: string): Promise<string> {
 
 export const visionConfigured = () => Boolean(process.env.GEMINI_API_KEY);
 
-// "flash-latest" acompanha o modelo rápido atual; os outros ficam como reserva
-const MODELS = [process.env.GEMINI_MODEL, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean) as string[];
+// A Google retira modelos com frequência: em vez de nomes fixos, pergunta-se à
+// API que modelos "flash" existem e usa-se o mais recente (cache 6 h).
+const FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest"];
+let modelCache: { at: number; models: string[] } | null = null;
+
+function versionOf(name: string): number {
+  const m = name.match(/gemini-(\d+(?:\.\d+)?)/);
+  return m ? parseFloat(m[1]) : 0;
+}
+
+async function availableModels(key: string): Promise<string[]> {
+  if (modelCache && Date.now() - modelCache.at < 6 * 3600_000) return modelCache.models;
+  let found: string[] = [];
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+    if (res.ok) {
+      const j: any = await res.json();
+      found = (j?.models || [])
+        .filter((m: any) => (m?.supportedGenerationMethods || []).includes("generateContent"))
+        .map((m: any) => String(m?.name || "").replace(/^models\//, ""))
+        // modelos rápidos e estáveis; sem variantes de imagem/áudio/pré-visualização
+        .filter((n: string) => /^gemini-[\d.]+-flash(-\d+)?$/.test(n) || n === "gemini-flash-latest")
+        .sort((a: string, b: string) => versionOf(b) - versionOf(a));
+    }
+  } catch { /* usa a reserva */ }
+  const models = [...new Set([process.env.GEMINI_MODEL, ...found, ...FALLBACK_MODELS].filter(Boolean) as string[])].slice(0, 4);
+  modelCache = { at: Date.now(), models };
+  return models;
+}
 
 const PROMPT = `És um assistente de compras para o Xianyu (闲鱼), o mercado chinês de segunda mão.
 Olha para a foto e identifica o produto principal.
@@ -55,6 +82,7 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
   if (!key) throw new VisionError("NO_KEY", "A pesquisa por foto ainda não está ligada.");
 
   let lastErr: VisionError | null = null;
+  const MODELS = await availableModels(key);
   for (const model of MODELS) {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 25000);
