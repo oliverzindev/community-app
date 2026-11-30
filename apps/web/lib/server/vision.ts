@@ -139,7 +139,8 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
       return { queryZh, labelPt: labelPt || queryZh, found: Boolean(parsed?.found) && queryZh.length > 0 };
     } catch (e: any) {
       if (e instanceof VisionError) throw e;
-      if (e?.name === "AbortError") throw new VisionError("TIMEOUT", "O reconhecimento demorou demasiado. Tenta de novo.");
+      if (e?.name === "AbortError")
+        throw new VisionError("TIMEOUT", "O reconhecimento demorou demasiado. Tenta de novo.", `modelos=${MODELS.join(",")} tentativa=${model} ${Date.now() - started}ms`);
       if (e instanceof SyntaxError) throw new VisionError("PROVIDER", "Não consegui perceber o produto nesta foto. Tenta outra.");
       throw new VisionError("NETWORK", "Sem ligação ao serviço de reconhecimento.");
     } finally {
