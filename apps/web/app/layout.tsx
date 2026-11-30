@@ -4,6 +4,7 @@ import { BRAND } from "@community/shared";
 import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { ToastProvider } from "@/components/Toast";
+import { ProductViewerProvider } from "@/components/ProductViewer";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
@@ -42,9 +43,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Saltar para o conteúdo
         </a>
         <ToastProvider>
-          <Nav />
-          <main id="conteudo" className="flex-1">{children}</main>
-          <Footer />
+          <ProductViewerProvider>
+            <Nav />
+            <main id="conteudo" className="flex-1">{children}</main>
+            <Footer />
+          </ProductViewerProvider>
         </ToastProvider>
       </body>
     </html>

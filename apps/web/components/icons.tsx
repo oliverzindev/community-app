@@ -72,3 +72,18 @@ export const IconUser = ({ size = 18, className }: P) => (
     <circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" />
   </svg>
 );
+export const IconClose = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" />
+  </svg>
+);
+export const IconChevron = ({ size = 18, className, dir = "right" }: P & { dir?: "left" | "right" }) => (
+  <svg {...base(size)} className={className} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={dir === "left" ? { transform: "scaleX(-1)" } : undefined}>
+    <polyline points="9 6 15 12 9 18" />
+  </svg>
+);
+export const IconExternal = ({ size = 18, className }: P) => (
+  <svg {...base(size)} className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 4h6v6" /><line x1="20" y1="4" x2="11" y2="13" /><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+  </svg>
+);

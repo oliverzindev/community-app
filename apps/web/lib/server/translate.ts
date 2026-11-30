@@ -97,3 +97,41 @@ export async function titlesToPt(titles: string[], max = 30): Promise<Record<str
   }
   return result;
 }
+
+/**
+ * Traduz textos livres ZH→PT (descrições, especificações). Textos longos são
+ * partidos por parágrafos em pedaços ≤ 420 caracteres (limite do MyMemory).
+ * Devolve um array alinhado com a entrada; null quando a tradução falha.
+ */
+export async function textsToPt(texts: string[]): Promise<(string | null)[]> {
+  const pieces: string[] = [];
+  const plan: number[][] = texts.map((t) => {
+    if (!t || !CJK.test(t)) return [];
+    const chunks: string[] = [];
+    let cur = "";
+    for (const line of t.split(/\n/)) {
+      const l = line.trim();
+      if (!l) continue;
+      for (let i = 0; i < l.length; i += 420) {
+        const part = l.slice(i, i + 420);
+        if ((cur + "\n" + part).length > 420 && cur) {
+          chunks.push(cur);
+          cur = part;
+        } else cur = cur ? cur + "\n" + part : part;
+      }
+    }
+    if (cur) chunks.push(cur);
+    return chunks.map((c) => pieces.push(c) - 1);
+  });
+  const todo = [...new Set(pieces.filter((p) => !cache.has(`x:${p}`)))];
+  if (todo.length) {
+    const out = await translateBatch(todo, "zh-pt");
+    todo.forEach((p, i) => out[i] && cache.set(`x:${p}`, out[i]!));
+  }
+  return texts.map((t, i) => {
+    if (!t) return null;
+    if (!CJK.test(t)) return t;
+    const parts = plan[i].map((idx) => cache.get(`x:${pieces[idx]}`));
+    return parts.length && parts.every(Boolean) ? parts.join("\n\n") : null;
+  });
+}

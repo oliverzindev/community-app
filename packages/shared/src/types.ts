@@ -45,3 +45,61 @@ export interface RateInfo {
   date?: string | null;
   source?: string | null;
 }
+
+/** Especificação do anúncio (ex.: Marca → Apple). */
+export interface ProductSpec {
+  label: string;
+  value: string;
+  labelPt?: string;
+  valuePt?: string;
+}
+
+export interface ProductSeller {
+  nick: string;
+  avatar?: string;
+  city?: string;
+  /** dias desde o registo */
+  regDays?: number | null;
+  soldCount?: number | null;
+  itemCount?: number | null;
+  /** ex.: "63%" */
+  replyRate?: string;
+  /** já traduzido, ex.: "1 hora" */
+  replyTime?: string;
+  /** nível de crédito Zhima, ex.: "A" */
+  creditLevel?: string;
+  creditText?: string;
+  verified?: boolean;
+}
+
+/** Detalhe completo de um anúncio, normalizado e traduzido no servidor. */
+export interface ProductDetail {
+  id: string;
+  marketplace: MarketplaceId;
+  url: string;
+  title: string;
+  titlePt?: string;
+  desc: string;
+  descPt?: string;
+  priceCny: number | null;
+  originalPriceCny?: number | null;
+  postageCny?: number | null;
+  images: string[];
+  specs: ProductSpec[];
+  tags: { text: string; textPt?: string }[];
+  location?: string;
+  createdAt?: number | null;
+  views?: number | null;
+  wants?: number | null;
+  favorites?: number | null;
+  /** false quando o anúncio já foi vendido/retirado */
+  available: boolean;
+  seller?: ProductSeller;
+}
+
+export interface ProductDetailResponse {
+  ok: boolean;
+  item?: ProductDetail;
+  error?: string;
+  code?: string;
+}
