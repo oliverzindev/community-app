@@ -40,8 +40,10 @@ export const visionConfigured = () => Boolean(process.env.GEMINI_API_KEY);
 
 // A Google retira modelos com frequência: em vez de nomes fixos, pergunta-se à
 // API que modelos "flash" existem e usa-se o mais recente (cache 6 h).
-const FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest"];
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 let modelCache: { at: number; models: string[] } | null = null;
+
+const isLite = (name: string) => /flash-lite/.test(name);
 
 function versionOf(name: string): number {
   const m = name.match(/gemini-(\d+(?:\.\d+)?)/);
@@ -61,9 +63,12 @@ async function availableModels(key: string): Promise<string[]> {
       found = (j?.models || [])
         .filter((m: any) => (m?.supportedGenerationMethods || []).includes("generateContent"))
         .map((m: any) => String(m?.name || "").replace(/^models\//, ""))
-        // modelos rápidos e estáveis; sem variantes de imagem/áudio/pré-visualização
-        .filter((n: string) => /^gemini-[\d.]+-flash(-\d+)?$/.test(n) || n === "gemini-flash-latest")
-        .sort((a: string, b: string) => versionOf(b) - versionOf(a));
+        // modelos estáveis; sem variantes de imagem/áudio/pré-visualização
+        .filter((n: string) => /^gemini-[\d.]+-flash(-lite)?$/.test(n))
+        // Flash-Lite primeiro (respostas em poucos segundos), depois Flash; o mais recente antes
+        .sort((a: string, b: string) => Number(isLite(b)) - Number(isLite(a)) || versionOf(b) - versionOf(a));
+      // basta o melhor Lite e o melhor Flash
+      found = [found.find(isLite), found.find((n) => !isLite(n))].filter(Boolean) as string[];
     }
   } catch { /* usa a reserva */ }
   const models = [...new Set([process.env.GEMINI_MODEL, ...found, ...FALLBACK_MODELS].filter(Boolean) as string[])].slice(0, 4);
@@ -93,7 +98,8 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
     const left = 52000 - (Date.now() - started); // a rota tem 60 s no Vercel
     if (left < 5000) break;
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), left);
+    // cada modelo tem no máx. 20 s; se demorar, passa ao seguinte
+    const timer = setTimeout(() => ac.abort(), Math.min(left, 20000));
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST",
@@ -105,7 +111,8 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
             responseMimeType: "application/json",
             temperature: 0.2,
             maxOutputTokens: 2048, // o raciocínio interno também conta para este limite
-            ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {})
+            // Lite aceita "minimal" (quase sem raciocínio); os Flash 3.7+ só aceitam a partir de "low"
+            ...(thinking ? { thinkingConfig: { thinkingLevel: isLite(model) ? "minimal" : "low" } } : {})
           }
         })
       });
@@ -139,8 +146,10 @@ export async function photoToQuery(imageBase64: string, mimeType: string): Promi
       return { queryZh, labelPt: labelPt || queryZh, found: Boolean(parsed?.found) && queryZh.length > 0 };
     } catch (e: any) {
       if (e instanceof VisionError) throw e;
-      if (e?.name === "AbortError")
-        throw new VisionError("TIMEOUT", "O reconhecimento demorou demasiado. Tenta de novo.", `modelos=${MODELS.join(",")} tentativa=${model} ${Date.now() - started}ms`);
+      if (e?.name === "AbortError") {
+        lastErr = new VisionError("TIMEOUT", "O reconhecimento demorou demasiado. Tenta de novo.", `modelos=${MODELS.join(",")} lento=${model} ${Date.now() - started}ms`);
+        continue;
+      }
       if (e instanceof SyntaxError) throw new VisionError("PROVIDER", "Não consegui perceber o produto nesta foto. Tenta outra.");
       throw new VisionError("NETWORK", "Sem ligação ao serviço de reconhecimento.");
     } finally {
