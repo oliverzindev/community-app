@@ -35,7 +35,7 @@ export default function FavoritosPage() {
           action={<Link href="/pesquisa" className="btn btn-primary"><IconSearch size={16} /> Pesquisar produtos</Link>}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
           <AnimatePresence initial={false}>
             {items.map((p) => (
               <motion.div

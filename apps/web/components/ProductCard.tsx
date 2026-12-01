@@ -103,7 +103,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
             {product.condition && (
               <span
                 title={product.condition}
-                className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
+                className={`min-w-0 truncate whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
                   product.conditionKind === "novo" ? "bg-ink font-bold text-navy" : "bg-[#20232B] text-muted"
                 }`}
               >
@@ -111,7 +111,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
               </span>
             )}
             {product.inspection && (
-              <span title="验货宝 — inspeção oficial do Xianyu" className="rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-200">
+              <span title="验货宝 — inspeção oficial do Xianyu" className="shrink-0 whitespace-nowrap rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-200">
                 Com inspeção
               </span>
             )}

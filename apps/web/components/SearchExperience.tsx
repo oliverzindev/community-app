@@ -297,6 +297,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         {/* Filtros */}
         <div className="lg:w-60 lg:shrink-0">
           <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => setApplied(filters)} />
+          <div className="mt-4 hidden space-y-4 xl:block">
+            <SidePanel />
+          </div>
         </div>
 
         {/* Centro */}
@@ -354,7 +357,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             )}
             {!loading && !error && items && items.length > 0 && (
               <div className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 2xl:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                   <AnimatePresence initial={!reduce}>
                     {items.map((p, i) => (
                       <motion.div
@@ -389,8 +392,36 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           </div>
         </div>
 
-        {/* Direita */}
-        <div className="space-y-4 lg:w-64 lg:shrink-0">
+        {/* Direita (telemóvel e ecrãs médios; no PC fica debaixo dos filtros) */}
+        <div className="space-y-4 lg:w-64 lg:shrink-0 xl:hidden">
+          <SidePanel />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Spinner() {
+  return <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />;
+}
+
+function ResultsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="card overflow-hidden">
+          <div className="skeleton aspect-square" />
+          <div className="space-y-2 p-3.5"><div className="skeleton h-4 w-full rounded" /><div className="skeleton h-4 w-2/3 rounded" /><div className="skeleton h-6 w-1/2 rounded" /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** "Como funciona?" + convite para o Discord (coluna da direita, ou debaixo dos filtros no PC). */
+function SidePanel() {
+  return (
+    <>
           <div className="card p-4">
             <h3 className="flex items-center gap-2 text-sm font-bold text-ink">⚡ Como funciona?</h3>
             <ol className="mt-3 space-y-3">
@@ -413,25 +444,6 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               <IconDiscord size={15} /> Entrar no Discord
             </a>
           </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Spinner() {
-  return <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />;
-}
-
-function ResultsSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 2xl:grid-cols-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="card overflow-hidden">
-          <div className="skeleton aspect-square" />
-          <div className="space-y-2 p-3.5"><div className="skeleton h-4 w-full rounded" /><div className="skeleton h-4 w-2/3 rounded" /><div className="skeleton h-6 w-1/2 rounded" /></div>
-        </div>
-      ))}
-    </div>
+    </>
   );
 }
