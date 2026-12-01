@@ -45,6 +45,8 @@ export interface Product {
   sellerPositiveRate?: number;
   /** Vendedor com loja (鱼小铺). */
   sellerIsShop?: boolean;
+  /** Textos originais do cartão do vendedor (ex.: "154条评价"), para conferir a leitura. */
+  sellerLabels?: string[];
 }
 
 export type SortKey = "relevance" | "newest" | "price_asc" | "price_desc";

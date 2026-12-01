@@ -149,7 +149,7 @@ function readTags(ex: any): Pick<Product, TagFields> {
 }
 
 /** Cartão do vendedor no resultado: "154条评价", "好评率98%", loja (鱼小铺) e avatar. */
-function readSeller(ex: any): Pick<Product, "sellerAvatar" | "sellerReviews" | "sellerPositiveRate" | "sellerIsShop"> {
+function readSeller(ex: any): Pick<Product, "sellerAvatar" | "sellerReviews" | "sellerPositiveRate" | "sellerIsShop" | "sellerLabels"> {
   const texts: string[] = (ex?.userFishShopLabel?.tagList || []).map((t: any) => String(t?.data?.content || ""));
   const reviews = num(texts.find((t) => /条评价/.test(t)) || "");
   const rate = num(texts.find((t) => /好评率/.test(t)) || "");
@@ -157,7 +157,8 @@ function readSeller(ex: any): Pick<Product, "sellerAvatar" | "sellerReviews" | "
     sellerAvatar: https(ex?.userAvatarUrl) || undefined,
     sellerReviews: reviews,
     sellerPositiveRate: rate != null && rate <= 100 ? rate : undefined,
-    sellerIsShop: String(ex?.userIsUseFishShopCard) === "true"
+    sellerIsShop: String(ex?.userIsUseFishShopCard) === "true",
+    sellerLabels: texts.filter(Boolean).slice(0, 6)
   };
 }
 
