@@ -9,6 +9,7 @@ import { compressImage, identifyPhoto } from "@/lib/photo";
 import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
+import { ForYouFeed } from "./ForYouFeed";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -161,12 +162,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     return c;
   }, [raw]);
 
-  // aplica filtros client-side sobre os resultados reais
-  const items = useMemo(() => {
-    if (!raw) return null;
-    const min = parseFloat(applied.priceMin.replace(",", ".")) || null;
-    const max = parseFloat(applied.priceMax.replace(",", ".")) || null;
-    return raw.filter((p) => {
+  // filtros (preço em euros e estado), usados nos resultados e no feed "Para ti"
+  const passes = useCallback(
+    (p: Product) => {
+      const min = parseFloat(applied.priceMin.replace(",", ".")) || null;
+      const max = parseFloat(applied.priceMax.replace(",", ".")) || null;
       if (min != null || max != null) {
         if (p.priceCny == null || !rate) return false;
         const eur = cnyToEur(p.priceCny, rate);
@@ -174,8 +174,12 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         if (max != null && eur > max) return false;
       }
       return matchesConditions(p, applied.conditions);
-    });
-  }, [raw, applied, rate]);
+    },
+    [applied, rate]
+  );
+
+  // aplica filtros client-side sobre os resultados reais
+  const items = useMemo(() => (raw ? raw.filter(passes) : null), [raw, passes]);
 
   // Scroll infinito: quando o fim da lista se aproxima, carrega a página seguinte sozinho.
   // Em PC grande a lista rola dentro do próprio painel, por isso esse painel é a "janela" observada.
@@ -409,10 +413,22 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </div>
             )}
             {!loading && !error && !raw && (
-              <div className="card p-10 text-center text-muted">
-                <p className="text-ink">Escreve o que procuras e carrega em Pesquisar.</p>
-                <p className="mt-1 text-sm text-faint">Prioridade ao Xianyu. Os outros marketplaces entram em breve.</p>
-              </div>
+              <ForYouFeed
+                rate={rate}
+                passes={passes}
+                onPick={(t) => {
+                  setQ(t);
+                  setPhoto(null);
+                  run(t, market, sort);
+                  afterSearchStarted();
+                }}
+                fallback={
+                  <div className="card p-10 text-center text-muted">
+                    <p className="text-ink">Escreve o que procuras e carrega em Pesquisar.</p>
+                    <p className="mt-1 text-sm text-faint">Prioridade ao Xianyu. Os outros marketplaces entram em breve.</p>
+                  </div>
+                }
+              />
             )}
           </div>
         </div>

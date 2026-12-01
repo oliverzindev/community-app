@@ -38,3 +38,13 @@ export async function getRate(): Promise<RateInfo> {
     return { rate: null };
   }
 }
+
+/** Feed "Para ti": uma página de produtos do Xianyu para um termo (resposta em cache na CDN). */
+export async function getFeed(q: string, page = 1): Promise<SearchResponse> {
+  try {
+    const res = await fetch(`${API}/api/feed?q=${encodeURIComponent(q.trim().toLowerCase())}&page=${page}`);
+    return (await res.json()) as SearchResponse;
+  } catch {
+    return { ok: false, error: "Sem ligação.", code: "NETWORK" };
+  }
+}
