@@ -38,7 +38,8 @@ export function rankShops(items: Product[]): Shop[] {
     // média bayesiana: poucas avaliações puxam para 80%, muitas valem o que dizem
     const rate = s.rate != null ? (s.rate * n + 80 * 30) / (n + 30) : 70;
     s.score = rate + (s.trusted ? 8 : 0) + (s.isShop ? 3 : 0) + Math.min(s.count, 5) * 1.5 + Math.min(Math.log10(n + 1), 4);
-    if (s.trusted || (n >= 20 && (s.rate ?? 0) >= 80)) out.push(s);
+    // entram as lojas com algum historial: crédito excelente, loja (鱼小铺) ou pelo menos 5 avaliações com ≥50% positivas
+    if (s.trusted || s.isShop || (n >= 5 && (s.rate ?? 0) >= 50)) out.push(s);
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 8);
 }
