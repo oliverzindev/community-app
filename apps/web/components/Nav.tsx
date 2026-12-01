@@ -47,12 +47,12 @@ export function Nav() {
   return (
     <header
       className={`sticky top-0 z-40 border-b backdrop-blur-xl transition-colors duration-300 ${
-        scrolled ? "border-line/80 bg-navy/85" : "border-transparent bg-navy/55"
+        scrolled ? "border-line/80 bg-[#0B0C0F]/90" : "border-transparent bg-navy/60"
       }`}
     >
       <div className="container-app flex h-16 items-center justify-between gap-3">
         <Link href="/" aria-label="Community Rep — início" className="rounded-xl">
-          <Logo />
+          <Logo collapse />
         </Link>
 
         <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
@@ -71,7 +71,7 @@ export function Nav() {
                 {active && (
                   <motion.span
                     layoutId="nav-active"
-                    className="absolute inset-0 -z-10 rounded-xl border border-brand-400/25 bg-brand-500/15 shadow-[inset_0_1px_0_rgba(255,255,255,.06)]"
+                    className="pointer-events-none absolute inset-x-2 -bottom-0.5 h-[9px] bg-[url('/brand/marker-underline.svg')] bg-[length:100%_100%] bg-no-repeat"
                     transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
                   />
                 )}

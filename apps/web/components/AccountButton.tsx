@@ -52,7 +52,7 @@ export function AccountButton() {
         onClick={() => setOpen((o) => !o)}
         aria-label="A tua conta"
         aria-expanded={open}
-        className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-b from-brand-500 to-brand-700 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_6px_14px_-6px_rgba(37,99,235,.8)] transition-transform active:scale-95"
+        className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-b from-brand-500 to-brand-700 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.3),0_6px_14px_-6px_rgba(46,91,255,.8)] transition-transform active:scale-95"
       >
         {email[0]?.toUpperCase() || "?"}
       </button>

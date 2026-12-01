@@ -94,7 +94,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         {/* Título: no máx. 2 linhas e 70 letras, sempre com a mesma altura.
             (o limite de linhas tem de estar num <span>: em <button> os navegadores ignoram-no) */}
         <h3 className="min-h-[2.6rem] text-sm font-semibold leading-snug text-ink">
-          <button type="button" onClick={() => openDetail(product)} className="block w-full text-left transition-colors hover:text-brand-200" title={title}>
+          <button type="button" onClick={() => openDetail(product)} className="block w-full text-left transition-colors hover:text-brand-300" title={title}>
             <span className="line-clamp-2 break-words">{clip(title, 70)}</span>
           </button>
         </h3>
@@ -104,7 +104,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
               <span
                 title={product.condition}
                 className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${
-                  product.conditionKind === "novo" ? "bg-emerald-500/15 text-emerald-300" : "bg-surface2 text-muted"
+                  product.conditionKind === "novo" ? "bg-ink font-bold text-navy" : "bg-[#20232B] text-muted"
                 }`}
               >
                 {product.conditionPt || product.condition}
@@ -123,8 +123,8 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         <div className="leading-tight">
           {product.priceCny != null ? (
             <>
-              <p className="truncate text-lg font-bold text-brand-300">{formatCny(product.priceCny)}</p>
-              <p className="h-5 truncate text-sm font-semibold text-brand-500">{eur ? `≈ ${eur}` : ""}</p>
+              <p className="truncate font-display text-lg font-extrabold text-ink">{formatCny(product.priceCny)}</p>
+              <p className="h-5 truncate text-sm font-semibold text-brand-300">{eur ? `≈ ${eur}` : ""}</p>
             </>
           ) : (
             <p className="h-[2.85rem] text-sm text-faint">preço n/d</p>

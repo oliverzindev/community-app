@@ -192,8 +192,8 @@ export function ProductDetailBody({
               <div>
                 {price != null ? (
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="font-display text-3xl font-extrabold text-brand-300">{formatCny(price)}</span>
-                    {eur && <span className="text-lg font-semibold text-brand-400">≈ {eur}</span>}
+                    <span className="marker-circle font-display text-3xl font-black text-ink">{formatCny(price)}</span>
+                    {eur && <span className="text-lg font-bold text-brand-300">≈ {eur}</span>}
                     {item?.originalPriceCny && item.originalPriceCny > (price || 0) && (
                       <span className="text-sm text-faint line-through">{formatCny(item.originalPriceCny)}</span>
                     )}
@@ -356,7 +356,7 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="absolute inset-0 bg-[#020a1a]/75 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div className="absolute inset-0 bg-[#050506]/80 backdrop-blur-sm" onClick={onClose} aria-hidden />
 
       <motion.div
         ref={dialogRef}

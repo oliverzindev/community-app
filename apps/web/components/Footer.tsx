@@ -13,7 +13,7 @@ const COLS = [
 export function Footer() {
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-20 border-t border-line/70 bg-[linear-gradient(180deg,rgba(6,21,46,.4),rgba(4,14,32,.9))]">
+    <footer className="mt-20 border-t border-line/70 bg-[linear-gradient(180deg,rgba(18,19,22,.4),rgba(5,5,6,.95))]">
       <div className="container-app grid gap-10 py-12 md:grid-cols-6">
         <div className="md:col-span-2">
           <Logo />

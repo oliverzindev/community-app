@@ -14,7 +14,7 @@ export function MarketplaceTabs({
   const pill = (
     <motion.span
       layoutId="market-active"
-      className="absolute inset-0 -z-10 rounded-xl border border-brand-500 bg-brand-600/20 shadow-[0_6px_18px_-8px_rgba(37,99,235,.7)]"
+      className="absolute inset-0 -z-10 rounded-xl border border-brand-500 bg-brand-600/20 shadow-[0_6px_18px_-8px_rgba(46,91,255,.7)]"
       transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
     />
   );

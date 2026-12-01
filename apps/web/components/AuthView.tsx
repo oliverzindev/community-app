@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
+import { Logo } from "./Logo";
 
 type Mode = "login" | "registo";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -81,7 +82,7 @@ export function AuthView({ mode }: { mode: Mode }) {
       {/* aurora de fundo, discreta */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(closest-side_at_25%_40%,rgba(37,99,235,.22),transparent),radial-gradient(closest-side_at_85%_85%,rgba(96,165,250,.1),transparent)]"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(closest-side_at_25%_40%,rgba(46,91,255,.22),transparent),radial-gradient(closest-side_at_85%_85%,rgba(124,155,255,.1),transparent)]"
       />
 
       <motion.div
@@ -99,12 +100,11 @@ export function AuthView({ mode }: { mode: Mode }) {
           <span aria-hidden className="pointer-events-none absolute -bottom-10 -right-6 select-none font-display text-[13rem] font-extrabold leading-none text-white/[0.05]">
             闲
           </span>
-          <div className="relative flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-royal font-display text-sm font-bold text-white shadow-[0_0_0_1px_rgba(255,255,255,.12)]">CR</span>
-            <span className="font-display text-lg font-bold tracking-tight text-white">Community Rep</span>
+          <div className="relative">
+            <Logo size={36} />
           </div>
           <div className="relative">
-            <h2 className="font-display text-3xl font-bold leading-[1.1] tracking-tight text-white">
+            <h2 className="font-display text-3xl font-black uppercase leading-[1] text-white">
               Compra na China,<br />em português.
             </h2>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
@@ -121,8 +121,7 @@ export function AuthView({ mode }: { mode: Mode }) {
         <div className="relative px-6 py-9 sm:px-10">
           <motion.div variants={container} initial="hidden" animate="show">
             <motion.div variants={item} className="flex items-center gap-2 md:hidden">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-royal font-display text-xs font-bold text-white">CR</span>
-              <span className="font-display text-base font-bold text-white">Community Rep</span>
+              <Logo size={32} />
             </motion.div>
 
             <motion.h1 variants={item} className="mt-5 font-display text-[1.7rem] font-bold tracking-tight text-white md:mt-0">
