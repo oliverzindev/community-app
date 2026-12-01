@@ -28,11 +28,11 @@ export function Hero() {
         >
           <span className="chip border-royal/40 bg-royal/10 text-brand-300">Seu melhor site em Portugal pra achar produtos na China 🇵🇹</span>
           <h1 className="mt-5 max-w-3xl font-display text-[2rem] font-black uppercase leading-[0.95] tracking-[-0.01em] text-white min-[400px]:text-[2.2rem] sm:text-[3.2rem] lg:text-[3.3rem] xl:text-[3.7rem]">
-            Busque
+            Busque,
             <br />
-            Compare
+            compare,
             <br />
-            Compre fácil
+            compre fácil.
           </h1>
           <p className="mt-5 max-w-xl text-pretty text-[15px] leading-7 text-muted sm:text-lg sm:leading-8">
             Busque produtos no {join(live)} com tradução automática, preços convertidos em euro e compre direto pela HipoBuy.
