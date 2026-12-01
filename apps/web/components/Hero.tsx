@@ -52,7 +52,7 @@ export function Hero() {
           </div>
           <ul className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-faint">
             <li className="inline-flex items-center gap-2"><span className="status-dot" /> {join(live)} ativo</li>
-            <li>Preços em euros (câmbio BCE)</li>
+            <li>Preços em euros (câmbio da HipoBuy)</li>
             <li>Compra com o convite da comunidade</li>
           </ul>
         </motion.div>

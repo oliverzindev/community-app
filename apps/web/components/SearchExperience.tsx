@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BRAND, type MarketplaceId, type Product, type SortKey } from "@community/shared";
+import { BRAND, cnyToEur, type MarketplaceId, type Product, type SortKey } from "@community/shared";
 import { searchProducts, getRate } from "@/lib/api";
 import { pushHistory } from "@/lib/history";
 import { compressImage, identifyPhoto } from "@/lib/photo";
@@ -168,7 +168,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     return raw.filter((p) => {
       if (min != null || max != null) {
         if (p.priceCny == null || !rate) return false;
-        const eur = p.priceCny * rate;
+        const eur = cnyToEur(p.priceCny, rate);
         if (min != null && eur < min) return false;
         if (max != null && eur > max) return false;
       }

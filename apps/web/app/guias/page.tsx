@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Guias e tutoriais" };
 const guides = [
   { icon: <IconSearch size={18} />, t: "Como pesquisar bem", d: "Usa palavras simples em português. A plataforma traduz para chinês. Para marcas, escreve o nome em inglês." },
   { icon: <IconCart size={18} />, t: "Comprar na HipoBuy", d: "Copia o link do produto, cola no Custom Order / Fill and Buy da HipoBuy e confirma a encomenda.", href: "/como-comprar" },
-  { icon: <IconBook size={18} />, t: "Preços e taxas", d: "O preço em euros é aproximado (câmbio do BCE). Não inclui portes internacionais nem a taxa de serviço do agente." },
+  { icon: <IconBook size={18} />, t: "Preços e taxas", d: "O preço em euros usa o câmbio da HipoBuy, o mesmo que vês lá. Não inclui portes internacionais nem a taxa de serviço do agente." },
   { icon: <IconDiscord size={18} />, t: "Ajuda da comunidade", d: "Dúvidas, QC e novidades no Discord da comunidade.", href: BRAND.links.discord }
 ];
 

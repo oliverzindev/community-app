@@ -203,7 +203,7 @@ export function ProductDetailBody({
                 )}
                 <p className="mt-1 text-xs text-faint">
                   {item?.postageCny != null && (item.postageCny > 0 ? `Portes dentro da China: ${formatCny(item.postageCny)} · ` : "Portes dentro da China: grátis · ")}
-                  Câmbio aproximado. Não inclui o envio internacional nem a taxa da HipoBuy.
+                  Câmbio da HipoBuy. Não inclui o envio internacional nem a taxa de serviço.
                 </p>
               </div>
 
