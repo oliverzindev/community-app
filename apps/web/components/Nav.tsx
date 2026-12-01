@@ -52,7 +52,7 @@ export function Nav() {
     >
       <div className="container-app flex h-16 items-center justify-between gap-3">
         <Link href="/" aria-label="Community Rep — início" className="rounded-xl">
-          <Logo collapse />
+          <Logo collapse animated size={46} />
         </Link>
 
         <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">

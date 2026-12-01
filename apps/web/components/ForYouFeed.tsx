@@ -68,6 +68,7 @@ export function ForYouFeed({
   const [fim, setFim] = useState(false);
   const vistos = useRef(new Set<string>());
   const sentinel = useRef<HTMLDivElement>(null);
+  const caixa = useRef<HTMLDivElement>(null); // no PC, os produtos rolam dentro desta caixa (como na pesquisa)
 
   useEffect(() => {
     const t = escolherTermos();
@@ -107,7 +108,9 @@ export function ForYouFeed({
   useEffect(() => {
     const el = sentinel.current;
     if (!el || fim || aCarregar || pagina === 0 || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && carregarRef.current(pagina + 1), { rootMargin: "0px 0px 300px 0px" });
+    const box = caixa.current;
+    const root = box && getComputedStyle(box).overflowY === "auto" ? box : null;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && carregarRef.current(pagina + 1), { root, rootMargin: "0px 0px 300px 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, [fim, aCarregar, pagina, lista.length]);
@@ -139,6 +142,7 @@ export function ForYouFeed({
         )}
       </div>
 
+      <div ref={caixa} className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
       {lista.length === 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-hidden>
           {Array.from({ length: 10 }).map((_, i) => (
@@ -160,6 +164,7 @@ export function ForYouFeed({
       )}
       <div ref={sentinel} className="flex h-14 items-center justify-center text-xs text-faint">
         {aCarregar && pagina > 0 ? "A carregar mais produtos…" : fim && lista.length > 0 ? "Pesquisa para ver mais." : ""}
+      </div>
       </div>
     </section>
   );

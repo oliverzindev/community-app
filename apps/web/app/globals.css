@@ -342,3 +342,20 @@ body {
     transform: none !important;
   }
 }
+
+/* Selo animado do menu: o texto "COMMUNITY REP" roda devagar à volta do CR. */
+.cr-badge-spin {
+  transform-box: view-box;
+  transform-origin: 120px 120px;
+  animation: cr-badge-spin 24s linear infinite;
+}
+@keyframes cr-badge-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-badge-spin {
+    animation: none;
+  }
+}
