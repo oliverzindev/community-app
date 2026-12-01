@@ -5,13 +5,16 @@ export function LogoMark({ size = 32 }: { size?: number }) {
   return <img src="/brand/cr-icon.svg" width={size} height={size} alt="" aria-hidden="true" className="shrink-0 rounded-[28%]" />;
 }
 
-/** Logótipo grande (sem fundo) para o hero e páginas de destaque. */
-export function LogoFull({ className = "" }: { className?: string }) {
+/**
+ * Logótipo grande (sem fundo) para o hero: as letras sobem e descem devagar e um telemóvel,
+ * um portátil e um computador dão a volta à órbita. Com movimento reduzido mostra a versão parada.
+ */
+export function LogoFull({ className = "", animated = true }: { className?: string; animated?: boolean }) {
   return (
     <img
-      src="/brand/cr-logo.svg"
-      width={600}
-      height={340}
+      src={animated ? "/brand/cr-logo-anim.svg" : "/brand/cr-logo.svg"}
+      width={660}
+      height={388}
       alt="Community Rep"
       className={`h-auto w-full select-none ${className}`}
       draggable={false}

@@ -63,9 +63,9 @@ export function Hero() {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.1, ease }}
         >
-          <motion.div className="relative w-full py-4 sm:py-10" {...floatAnim(-9, 6)}>
-            <LogoFull className="drop-shadow-[0_30px_60px_rgba(46,91,255,0.35)]" />
-          </motion.div>
+          <div className="relative w-full py-2 sm:py-8">
+            <LogoFull animated={!reduce} className="drop-shadow-[0_30px_60px_rgba(46,91,255,0.35)]" />
+          </div>
           <motion.div className="hero-float absolute -left-2 top-[4%] hidden sm:flex" {...floatAnim(-7, 4.8)}>
             <span className="hero-float-icon" aria-hidden>文</span>
             <span><strong>Tradução automática</strong><small>Escreves em português</small></span>

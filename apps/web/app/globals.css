@@ -262,7 +262,7 @@ body {
   color: transparent;
 }
 .hero-float {
-  @apply flex items-center gap-3 rounded-2xl border border-line/80 px-3.5 py-2.5 text-left shadow-lift;
+  @apply items-center gap-3 rounded-2xl border border-line/80 px-3.5 py-2.5 text-left shadow-lift;
   background: linear-gradient(180deg, rgba(32, 35, 43, 0.9), rgba(21, 23, 28, 0.9));
   backdrop-filter: blur(12px);
 }
