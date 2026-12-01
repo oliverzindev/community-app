@@ -3,11 +3,13 @@ import { MARKETPLACES, type MarketplaceId, type Product } from "@community/share
 import { MarketLogo } from "./MarketLogo";
 
 export type Conditions = { novo: boolean; usado: boolean; inspecao: boolean };
+export type ShopFilters = { melhores: boolean; confiavel: boolean };
 export interface FilterState {
   priceMin: string;
   priceMax: string;
   marketplaces: Record<MarketplaceId, boolean>;
   conditions: Conditions;
+  lojas: ShopFilters;
 }
 
 export function emptyFilters(): FilterState {
@@ -15,7 +17,8 @@ export function emptyFilters(): FilterState {
     priceMin: "",
     priceMax: "",
     marketplaces: { xianyu: true, taobao: false, e1688: false, weidian: false, jd: false },
-    conditions: { novo: false, usado: false, inspecao: false }
+    conditions: { novo: false, usado: false, inspecao: false },
+    lojas: { melhores: false, confiavel: false }
   };
 }
 
@@ -23,6 +26,11 @@ const CONDS: { key: keyof Conditions; label: string; hint: string }[] = [
   { key: "novo", label: "Novo", hint: "Estado “全新” declarado no Xianyu" },
   { key: "usado", label: "Usado", hint: "Inclui “quase novo” e com marcas de uso" },
   { key: "inspecao", label: "Com inspeção", hint: "Verificado pelo serviço 验货宝 do Xianyu" }
+];
+
+const LOJAS: { key: keyof ShopFilters; label: string; hint: string }[] = [
+  { key: "melhores", label: "Melhores lojas", hint: "Crédito excelente, loja 鱼小铺 ou 5+ avaliações com 50%+ positivas" },
+  { key: "confiavel", label: "Vendedor confiável", hint: "Só vendedores com crédito excelente no Xianyu (信用极好)" }
 ];
 
 export function Filters({
@@ -97,6 +105,26 @@ export function Filters({
                 type="checkbox"
                 checked={value.conditions[c.key]}
                 onChange={(e) => onChange({ ...value, conditions: { ...value.conditions, [c.key]: e.target.checked } })}
+                className="mt-0.5 h-4 w-4 accent-royal"
+              />
+              <span className="flex flex-col">
+                <span>{c.label}</span>
+                <span className="text-[11px] leading-4 text-faint">{c.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <p className="label">Lojas</p>
+        <div className="mt-2 space-y-1">
+          {LOJAS.map((c) => (
+            <label key={c.key} className="flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-1.5 text-sm hover:bg-surface2/50">
+              <input
+                type="checkbox"
+                checked={value.lojas[c.key]}
+                onChange={(e) => onChange({ ...value, lojas: { ...value.lojas, [c.key]: e.target.checked } })}
                 className="mt-0.5 h-4 w-4 accent-royal"
               />
               <span className="flex flex-col">

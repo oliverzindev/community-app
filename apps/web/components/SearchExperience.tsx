@@ -10,7 +10,7 @@ import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { ForYouFeed } from "./ForYouFeed";
-import { BestShops } from "./BestShops";
+import { BestShops, isGoodShop } from "./BestShops";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -177,6 +177,8 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         if (min != null && eur < min) return false;
         if (max != null && eur > max) return false;
       }
+      if (applied.lojas.melhores && !isGoodShop(p)) return false;
+      if (applied.lojas.confiavel && !p.trustedSeller) return false;
       return matchesConditions(p, applied.conditions);
     },
     [applied, rate]
