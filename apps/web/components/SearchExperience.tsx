@@ -331,10 +331,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         </div>
 
         {/* Centro */}
-        <div className="min-w-0 flex-1">
+        {/* no PC a coluna do centro estica até à altura da coluna dos filtros e a caixa dos produtos ocupa o resto */}
+        <div className="min-w-0 flex-1 lg:flex lg:min-h-[680px] lg:flex-col">
           <MarketplaceTabs value={market} onChange={setMarket} />
 
-          <div ref={resultsRef} className="mt-4 scroll-mt-20">
+          <div ref={resultsRef} className="mt-4 scroll-mt-20 lg:flex lg:min-h-0 lg:flex-[1_1_0px] lg:flex-col">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="text-sm text-muted">
                 {raw && raw.length > 0 && (
@@ -384,7 +385,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </div>
             )}
             {!loading && !error && items && items.length > 0 && (
-              <div ref={scrollBoxRef} className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
+              <div ref={scrollBoxRef} className="results-scroll lg:h-0 lg:flex-[1_1_0px] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                   <AnimatePresence initial={!reduce}>
                     {items.map((p, i) => (

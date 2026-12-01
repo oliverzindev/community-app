@@ -120,7 +120,7 @@ export function ForYouFeed({
   if (falhou) return <>{fallback}</>;
 
   return (
-    <section aria-labelledby="para-ti">
+    <section aria-labelledby="para-ti" className="lg:flex lg:min-h-0 lg:flex-[1_1_0px] lg:flex-col">
       <div className="mb-3">
         <h2 id="para-ti" className="font-display text-lg font-extrabold uppercase text-ink">
           {pessoal ? "Para ti" : "Populares no Xianyu"}
@@ -142,7 +142,7 @@ export function ForYouFeed({
         )}
       </div>
 
-      <div ref={caixa} className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
+      <div ref={caixa} className="results-scroll lg:h-0 lg:flex-[1_1_0px] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
       {lista.length === 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-hidden>
           {Array.from({ length: 10 }).map((_, i) => (
