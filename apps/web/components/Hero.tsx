@@ -9,7 +9,6 @@ const ease = [0.22, 1, 0.36, 1] as [number, number, number, number];
 export function Hero() {
   const reduce = useReducedMotion();
   const live = MARKETPLACES.filter((m) => m.live).map((m) => m.label);
-  const soon = MARKETPLACES.filter((m) => !m.live).map((m) => m.label);
   const join = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}` : xs[0] || "");
 
   const floatAnim = (dy: number, d: number) =>
@@ -27,17 +26,16 @@ export function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease }}
         >
-          <span className="chip border-royal/40 bg-royal/10 text-brand-300">🇵🇹 Para a comunidade lusófona</span>
+          <span className="chip border-royal/40 bg-royal/10 text-brand-300">Seu melhor site em Portugal pra achar produtos na China 🇵🇹</span>
           <h1 className="mt-5 max-w-3xl font-display text-[2rem] font-black uppercase leading-[0.95] tracking-[-0.01em] text-white min-[400px]:text-[2.2rem] sm:text-[3.2rem] lg:text-[3.3rem] xl:text-[3.7rem]">
-            Achados
+            Busque
             <br />
-            da China,
+            Compare
             <br />
-            em português.
+            Compre fácil
           </h1>
           <p className="mt-5 max-w-xl text-pretty text-[15px] leading-7 text-muted sm:text-lg sm:leading-8">
-            Pesquisa produtos no {join(live)} com tradução automática, conversão de preços para euros e compra através da
-            HipoBuy.{soon.length > 0 && ` ${join(soon)} chegam em breve.`}
+            Busque produtos no {join(live)} com tradução automática, preços convertidos em euro e compre direto pela HipoBuy.
           </p>
           <div className="mt-7 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
             <a href="#pesquisar" className="btn btn-primary col-span-2 px-5 py-3">
