@@ -156,7 +156,8 @@ function readSeller(ex: any): Pick<Product, "sellerAvatar" | "sellerReviews" | "
   return {
     sellerAvatar: https(ex?.userAvatarUrl) || undefined,
     sellerReviews: reviews,
-    sellerPositiveRate: rate != null && rate <= 100 ? rate : undefined,
+    // sem avaliações o Xianyu mostra "好评率0%": aí não há taxa, não é 0% de positivas
+    sellerPositiveRate: rate != null && rate <= 100 && (reviews ?? 0) > 0 ? rate : undefined,
     sellerIsShop: String(ex?.userIsUseFishShopCard) === "true",
     sellerLabels: texts.filter(Boolean).slice(0, 6)
   };
