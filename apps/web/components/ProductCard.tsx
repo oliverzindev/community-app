@@ -6,6 +6,7 @@ import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
 import { useProductViewer } from "./ProductViewer";
+import { productBadges, BADGE_TONE } from "@/lib/badges";
 import { IconHeart, IconLink, IconCart } from "./icons";
 
 export function ProductCard({ product, rate }: { product: Product; rate: number | null }) {
@@ -24,6 +25,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const eur = toEur(product.priceCny, rate);
   const img = isHttps(product.image) ? product.image : "";
   const title = product.titlePt || product.title;
+  const badges = productBadges(product);
 
   const directUrl = hipobuyUrl(product.id, product.marketplace);
 
@@ -116,9 +118,24 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
               </span>
             )}
         </div>
-        <p className="h-4 truncate text-xs text-faint" title={product.title}>
-          {product.title && title !== product.title ? product.title : ""}
-        </p>
+        {/* selos do vendedor (confiável, mais procurado, baixou…); sem selos, mostra o título original */}
+        {badges.length > 0 ? (
+          <div className="flex h-5 gap-1 overflow-hidden">
+            {badges.slice(0, 2).map((bd, i) => (
+              <span
+                key={bd.key}
+                title={bd.title}
+                className={`whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10.5px] font-semibold ${BADGE_TONE[bd.tone]} ${i === 0 ? "shrink-0" : "min-w-0 truncate"}`}
+              >
+                {bd.label}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="h-5 truncate pt-0.5 text-xs text-faint" title={product.title}>
+            {product.title && title !== product.title ? product.title : ""}
+          </p>
+        )}
         {/* preço em ¥ e € sempre em duas linhas fixas */}
         <div className="leading-tight">
           {product.priceCny != null ? (

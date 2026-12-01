@@ -111,8 +111,21 @@ const CONDITION_PT: Record<string, string> = {
   重度使用痕迹: "Muito usado"
 };
 
-/** Lê as etiquetas fishTags de um resultado: estado (labelId 36), inspeção (1182) e portes (2061). */
-function readTags(ex: any): Pick<Product, "condition" | "conditionPt" | "conditionKind" | "inspection" | "freeShipping"> {
+type TagFields =
+  | "condition" | "conditionPt" | "conditionKind" | "inspection" | "freeShipping"
+  | "trustedSeller" | "allPositive" | "wants" | "priceDropCny" | "ship48h" | "returns7d" | "returnIfNotAsDescribed";
+
+const num = (s: string) => {
+  const m = s.replace(/[,，]/g, "").match(/(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) : undefined;
+};
+
+/**
+ * Lê as etiquetas fishTags de um resultado. labelId: 36 estado · 1182 inspeção (验货宝) · 2061 portes grátis ·
+ * 919 卖家信用极好 · 750 百分百好评 · 9 N人想要 · 1181 已降X元 · 1076 48小时发货 · 662 七天无理由退货 · 664 描述不符包邮退.
+ * Também reconhece pelo texto, caso o labelId mude.
+ */
+function readTags(ex: any): Pick<Product, TagFields> {
   const tags: { id: string; text: string }[] = [];
   for (const region of Object.values<any>(ex?.fishTags || {})) {
     for (const t of region?.tagList || []) tags.push({ id: String(t?.data?.labelId ?? ""), text: String(t?.data?.content ?? "") });
@@ -124,7 +137,27 @@ function readTags(ex: any): Pick<Product, "condition" | "conditionPt" | "conditi
     conditionPt: cond ? CONDITION_PT[cond] || (/^全新/.test(cond) ? "Novo" : "Usado") : undefined,
     conditionKind: cond ? (/^全新/.test(cond) ? "novo" : "usado") : undefined,
     inspection: tags.some((t) => t.id === "1182" || t.text === "验货宝"),
-    freeShipping: tags.some((t) => t.id === "2061" || t.text === "包邮")
+    freeShipping: tags.some((t) => t.id === "2061" || t.text === "包邮"),
+    trustedSeller: tags.some((t) => t.id === "919" || /信用极好|信用优秀/.test(t.text)),
+    allPositive: tags.some((t) => t.id === "750" || t.text === "百分百好评"),
+    wants: num(tags.find((t) => t.id === "9" || /人想要/.test(t.text))?.text || String(ex?.want || "")),
+    priceDropCny: num(tags.find((t) => t.id === "1181" || /^已降/.test(t.text))?.text || ""),
+    ship48h: tags.some((t) => t.id === "1076" || /48小时发货/.test(t.text)),
+    returns7d: tags.some((t) => t.id === "662" || /七天无理由/.test(t.text)),
+    returnIfNotAsDescribed: tags.some((t) => t.id === "664" || /描述不符/.test(t.text))
+  };
+}
+
+/** Cartão do vendedor no resultado: "154条评价", "好评率98%", loja (鱼小铺) e avatar. */
+function readSeller(ex: any): Pick<Product, "sellerAvatar" | "sellerReviews" | "sellerPositiveRate" | "sellerIsShop"> {
+  const texts: string[] = (ex?.userFishShopLabel?.tagList || []).map((t: any) => String(t?.data?.content || ""));
+  const reviews = num(texts.find((t) => /条评价/.test(t)) || "");
+  const rate = num(texts.find((t) => /好评率/.test(t)) || "");
+  return {
+    sellerAvatar: https(ex?.userAvatarUrl) || undefined,
+    sellerReviews: reviews,
+    sellerPositiveRate: rate != null && rate <= 100 ? rate : undefined,
+    sellerIsShop: String(ex?.userIsUseFishShopCard) === "true"
   };
 }
 
@@ -180,7 +213,8 @@ export function normalizeSearch(resp: any): Product[] {
       sellerName: dp.userNick || ex.userNickName ? String(dp.userNick || ex.userNickName) : undefined,
       sellerId: cp.seller_id ? String(cp.seller_id) : undefined,
       location: ex.area ? String(ex.area) : undefined,
-      ...readTags(ex)
+      ...readTags(ex),
+      ...readSeller(ex)
     });
   }
   return out;

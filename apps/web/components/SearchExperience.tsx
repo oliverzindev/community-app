@@ -10,6 +10,7 @@ import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { ForYouFeed } from "./ForYouFeed";
+import { BestShops } from "./BestShops";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -31,6 +32,8 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [market, setMarket] = useState<MarketplaceId | "all">(((params.get("m") as MarketplaceId) || "xianyu") as MarketplaceId);
   const [sort, setSort] = useState<SortKey>("relevance");
   const [raw, setRaw] = useState<Product[] | null>(null);
+  // loja escolhida em "Melhores lojas" (filtra os resultados por esse vendedor)
+  const [shop, setShop] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [meta, setMeta] = useState("");
@@ -77,6 +80,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       abortRef.current = ac;
       setLoading(true);
       setError(null);
+      setShop(null);
       pushHistory(query.trim(), mk);
       router.replace(url, { scroll: false });
       try {
@@ -179,7 +183,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   );
 
   // aplica filtros client-side sobre os resultados reais
-  const items = useMemo(() => (raw ? raw.filter(passes) : null), [raw, passes]);
+  const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || p.sellerName === shop)) : null), [raw, passes, shop]);
 
   // Scroll infinito: quando o fim da lista se aproxima, carrega a página seguinte sozinho.
   // Em PC grande a lista rola dentro do próprio painel, por isso esse painel é a "janela" observada.
@@ -363,6 +367,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </label>
             </div>
 
+            {!loading && !error && raw && raw.length > 0 && <BestShops items={raw} selected={shop} onSelect={setShop} />}
             {loading && <ResultsSkeleton />}
             <div aria-live="polite" className="sr-only">{loading ? "A pesquisar…" : raw ? `${items?.length ?? 0} resultados` : ""}</div>
             {!loading && error && (

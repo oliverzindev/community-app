@@ -8,6 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatCny, toEur, isHttps, xianyuItemUrl, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
 import { getRate } from "@/lib/api";
+import { productBadges, BADGE_TONE } from "@/lib/badges";
 import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
@@ -97,6 +98,7 @@ export function ProductDetailBody({
   }, [product.id]);
 
   const item = state.status === "ok" ? state.item : null;
+  const badges = productBadges(product);
   const images = (item?.images.length ? item.images : [product.image, ...(product.images || [])]).filter(isHttps);
   const uniqueImages = [...new Set(images)];
   const title = item?.titlePt || product.titlePt || item?.title || product.title;
@@ -205,6 +207,15 @@ export function ProductDetailBody({
                   {item?.postageCny != null && (item.postageCny > 0 ? `Portes dentro da China: ${formatCny(item.postageCny)} · ` : "Portes dentro da China: grátis · ")}
                   Câmbio da HipoBuy. Não inclui o envio internacional nem a taxa de serviço.
                 </p>
+                {badges.length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Selos do Xianyu">
+                    {badges.map((bd) => (
+                      <li key={bd.key} title={bd.title} className={`rounded-md px-2 py-1 text-xs font-semibold ${BADGE_TONE[bd.tone]}`}>
+                        {bd.label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="flex gap-2">

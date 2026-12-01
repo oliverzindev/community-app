@@ -23,6 +23,28 @@ export interface Product {
   /** Anúncio com inspeção oficial do Xianyu (验货宝). */
   inspection?: boolean;
   freeShipping?: boolean;
+  /** Etiquetas do Xianyu nos resultados (fishTags): */
+  /** 卖家信用极好 — crédito do vendedor excelente. */
+  trustedSeller?: boolean;
+  /** 百分百好评 — 100% de avaliações positivas. */
+  allPositive?: boolean;
+  /** N人想要 — quantas pessoas querem o anúncio. */
+  wants?: number;
+  /** 已降X元 — quanto o preço já baixou (CNY). */
+  priceDropCny?: number;
+  /** 48小时发货 — envio em 48 h. */
+  ship48h?: boolean;
+  /** 七天无理由退货 — devolução em 7 dias. */
+  returns7d?: boolean;
+  /** 描述不符包邮退 — devolução grátis se não corresponder à descrição. */
+  returnIfNotAsDescribed?: boolean;
+  /** Vendedor (cartão da loja no resultado). */
+  sellerAvatar?: string;
+  sellerReviews?: number;
+  /** Taxa de avaliações positivas, 0–100. */
+  sellerPositiveRate?: number;
+  /** Vendedor com loja (鱼小铺). */
+  sellerIsShop?: boolean;
 }
 
 export type SortKey = "relevance" | "newest" | "price_asc" | "price_desc";
