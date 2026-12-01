@@ -133,6 +133,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     }
   }, [page, loadingMore, toast]);
 
+
   useEffect(() => {
     const iq = params.get("q");
     if (iq) run(iq, ((params.get("m") as MarketplaceId) || "xianyu"), "relevance", params.get("t") || undefined);
@@ -175,6 +176,29 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       return matchesConditions(p, applied.conditions);
     });
   }, [raw, applied, rate]);
+
+  // Scroll infinito: quando o fim da lista se aproxima, carrega a página seguinte sozinho.
+  // Em PC grande a lista rola dentro do próprio painel, por isso esse painel é a "janela" observada.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const scrollBoxRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
+  const hasItems = !!items && items.length > 0;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    // até 20 páginas (200 produtos) seguidas sozinho; depois disso, só com o botão (cada página custa um pedido à API)
+    if (!el || !more || loading || !hasItems || page >= 20 || typeof IntersectionObserver === "undefined") return;
+    const box = scrollBoxRef.current;
+    const root = box && getComputedStyle(box).overflowY === "auto" ? box : null;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) loadMoreRef.current();
+      },
+      { root, rootMargin: "0px 0px 200px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [more, loading, hasItems, loadingMore, raw?.length, page]);
 
   // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
   // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
@@ -356,7 +380,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </div>
             )}
             {!loading && !error && items && items.length > 0 && (
-              <div className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
+              <div ref={scrollBoxRef} className="results-scroll lg:max-h-[calc(100vh-13rem)] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                   <AnimatePresence initial={!reduce}>
                     {items.map((p, i) => (
@@ -374,10 +398,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                   </AnimatePresence>
                 </div>
                 {more && (
-                  <div className="mt-4 flex justify-center">
+                  <div ref={sentinelRef} className="mt-4 flex justify-center">
+                    {/* carrega sozinho ao chegar aqui; o botão fica como alternativa */}
                     <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost px-6 py-2.5 text-sm">
                       {loadingMore && <Spinner />}
-                      {loadingMore ? "A carregar…" : "Carregar mais 10"}
+                      {loadingMore ? "A carregar mais produtos…" : "Carregar mais"}
                     </button>
                   </div>
                 )}
