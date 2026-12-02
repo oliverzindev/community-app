@@ -6,6 +6,7 @@ import Link from "next/link";
 import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/config";
+import { AuthShowcase } from "./AuthShowcase";
 import { Logo } from "./Logo";
 
 type Mode = "login" | "registo";
@@ -161,17 +162,15 @@ export function AuthView({ mode }: { mode: Mode }) {
           <div className="relative">
             <Logo size={36} />
           </div>
+          <AuthShowcase />
           <div className="relative">
-            <h2 className="font-display text-3xl font-black uppercase leading-[1] text-white">
-              Compra na China,<br />em português.
+            <span className="chip border-royal/40 bg-royal/10 text-[11px] text-brand-300">Seu melhor site em Portugal pra achar produtos na China 🇵🇹</span>
+            <h2 className="mt-4 font-display text-3xl font-black uppercase leading-[0.95] text-white">
+              Busque,<br />compare,<br />compre fácil.
             </h2>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted">
-              Pesquisa o Xianyu sem complicações e encomenda pela HipoBuy — preços já em euros, do teu lado.
+              Busque produtos no Xianyu com tradução automática, preços convertidos em euro e compre direto pela HipoBuy.
             </p>
-            <div className="mt-7 flex items-center gap-2 text-xs text-faint">
-              <span className="status-dot" />
-              Feito para a comunidade lusófona
-            </div>
           </div>
         </motion.aside>
 

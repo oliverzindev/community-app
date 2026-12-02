@@ -143,6 +143,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       const { q: lq, mk, s } = lastSearch.current;
       if (!lq) return;
       setLoadingMore(true);
+      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
       try {
         const blk = await fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA);
         if (blk.error) toast(blk.error, "err");
@@ -410,7 +411,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {!loading && error && (
               <div className="card p-8 text-center"><p className="text-ink">{error}</p><p className="mt-1 text-sm text-faint">Tenta de novo ou muda os termos.</p></div>
             )}
-            {!loading && !error && pageItems && pageItems.length === 0 && (
+            {!loading && !loadingMore && !error && pageItems && pageItems.length === 0 && (
               <div className="card p-10 text-center text-muted">
                 <p className="text-ink">{raw && raw.length ? "Nenhum resultado com estes filtros nesta página." : "Sem resultados."}</p>
                 <p className="mt-1 text-sm text-faint">
@@ -420,7 +421,12 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                 </p>
               </div>
             )}
-            {!loading && !error && pageItems && pageItems.length > 0 && (
+            {loadingMore && (
+              <div className="lg:min-h-0 lg:flex-[1_1_0px] lg:overflow-hidden" aria-label={`A carregar a página ${totalPaginas + 1}`}>
+                <ResultsSkeleton />
+              </div>
+            )}
+            {!loading && !loadingMore && !error && pageItems && pageItems.length > 0 && (
               <div ref={scrollBoxRef} className="results-scroll lg:h-0 lg:flex-[1_1_0px] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
                 <div key={`pagina-${cur}`} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                   <AnimatePresence initial={!reduce}>
@@ -536,14 +542,24 @@ function dedupe(prev: Product[], add: Product[]): Product[] {
   return out;
 }
 
-/** Vai buscar `count` páginas seguidas da API a partir de `from` (páginas >1 não gastam pesquisas). */
+/**
+ * Vai buscar `count` páginas seguidas da API a partir de `from` (páginas >1 não gastam pesquisas).
+ * Os pedidos vão TODOS AO MESMO TEMPO: a espera é a de uma página, não a soma das três.
+ */
 async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number, count: number, signal?: AbortSignal) {
+  const pages = Array.from({ length: count }, (_, i) => from + i);
+  const results = await Promise.all(
+    pages.map((pg) => searchProducts({ q, marketplace: mk, sort: s, page: pg }, signal).catch((e) => {
+      if ((e as Error).name === "AbortError") throw e;
+      return { ok: false, error: "Não foi possível carregar mais produtos." } as Awaited<ReturnType<typeof searchProducts>>;
+    }))
+  );
   const items: Product[] = [];
   let last = from - 1;
   let full = true;
   let error: string | undefined;
-  for (let pg = from; pg < from + count; pg++) {
-    const res = await searchProducts({ q, marketplace: mk, sort: s, page: pg }, signal);
+  for (let i = 0; i < results.length; i++) {
+    const res = results[i];
     if (!res.ok) {
       error = res.error;
       full = false;
@@ -551,7 +567,7 @@ async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number
     }
     const got = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
     items.push(...got);
-    last = pg;
+    last = pages[i];
     if (got.length < 10) {
       full = false; // página incompleta: não há mais
       break;
