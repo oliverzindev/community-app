@@ -4,9 +4,10 @@ import { PlanCards, periodo, useAccount } from "./Account";
 
 const FAQ: [string, string][] = [
   ["O que conta como pesquisa?", "Cada pesquisa nova, por texto ou por foto. Mudar de página nos resultados da mesma pesquisa não gasta nada."],
-  ["Quando voltam as pesquisas?", "No plano Grátis, todos os dias à meia-noite (hora de Lisboa). No Pro, no dia 1 de cada mês."],
+  ["Quando voltam as pesquisas?", "No Grátis, à segunda-feira (6 por semana). No Pro, todos os dias à meia-noite (10 por dia). Hora de Lisboa."],
+  ["O que faz a IA do Pro?", "Em cada produto estima o preço final até tua casa (produto + frete HipoBuy + IVA) e analisa o anúncio: estado real, sinais de alerta e confiança no vendedor."],
   ["Preciso de conta para ver produtos?", "Podes ver o site e o feed sem conta. Para abrir um produto e pesquisar, entra ou cria conta grátis."],
-  ["Como passo para o Pro?", "O pagamento com cartão chega em breve. Até lá, fala connosco no Discord."]
+  ["Como passo para o Pro?", "O pagamento com cartão chega em breve. Até lá, fala connosco pelo Suporte."]
 ];
 
 export function PlansView() {

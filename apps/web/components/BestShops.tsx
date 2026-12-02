@@ -55,13 +55,16 @@ export function rankShops(items: Product[]): Shop[] {
   return out.sort((a, b) => b.score - a.score).slice(0, 8);
 }
 
-export function BestShops({ items, selected, onSelect }: { items: Product[]; selected: string | null; onSelect: (nick: string | null) => void }) {
+export function BestShops({ items, selected, onSelect, locked = false, onLocked }: { items: Product[]; selected: string | null; onSelect: (nick: string | null) => void; locked?: boolean; onLocked?: () => void }) {
   const shops = useMemo(() => rankShops(items), [items]);
   if (shops.length < 2 && !selected) return null;
   return (
     <section aria-labelledby="melhores-lojas" className="mb-4">
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h2 id="melhores-lojas" className="font-display text-sm font-extrabold uppercase text-ink">Melhores lojas</h2>
+        <h2 id="melhores-lojas" className="flex items-center gap-2 font-display text-sm font-extrabold uppercase text-ink">
+          Melhores lojas
+          {locked && <span className="rounded-full bg-royal/20 px-1.5 py-px font-sans text-[10px] font-bold normal-case text-brand-300">🔒 Pro para filtrar</span>}
+        </h2>
         <span className="text-xs text-faint">nesta pesquisa, por avaliações e crédito no Xianyu</span>
       </div>
       <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
@@ -72,7 +75,7 @@ export function BestShops({ items, selected, onSelect }: { items: Product[]; sel
               <button
                 type="button"
                 aria-pressed={on}
-                onClick={() => onSelect(on ? null : s.nick)}
+                onClick={() => (locked ? onLocked?.() : onSelect(on ? null : s.nick))}
                 className={`flex w-56 items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                   on ? "border-royal bg-royal/15" : "border-line bg-surface hover:border-royal/60"
                 }`}

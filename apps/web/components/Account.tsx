@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { AccountQuota } from "@community/shared";
 import { createClient } from "@/lib/supabase/client";
 
-export type GateReason = "search" | "photo" | "product" | "limit";
+export type GateReason = "search" | "photo" | "product" | "limit" | "pro-photo" | "pro-shops" | "pro-pages" | "pro-ai";
 interface AccountUser {
   id: string;
   email?: string;
@@ -37,8 +37,22 @@ export const useAccount = () => useContext(Ctx);
 
 /** Planos (o preço e os limites reais vivem na base de dados; isto é só a montra). */
 export const PLANS = [
-  { id: "free", name: "Grátis", price: "0 €", per: "", searches: 3, perks: ["3 pesquisas por dia", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
-  { id: "pro", name: "Pro", price: "19,90 €", oldPrice: "24,90 €", per: "/mês", searches: 100, perks: ["100 pesquisas por mês", "Tudo do plano Grátis"] }
+  {
+    id: "free", name: "Grátis", price: "0 €", per: "", searches: 6,
+    perks: ["6 pesquisas por semana, por texto", "Primeiras 2 páginas de cada pesquisa", "Filtros básicos", "Preço do produto em euros", "Favoritos e histórico sem limite"]
+  },
+  {
+    id: "pro", name: "Pro", price: "19,90 €", oldPrice: "24,90 €", per: "/mês", searches: 10,
+    perks: [
+      "10 pesquisas por dia",
+      "Pesquisa por foto",
+      "Filtros Melhores lojas e Vendedor confiável",
+      "Todas as páginas, com troca instantânea",
+      "IA: preço final até casa (frete + IVA)",
+      "IA: análise de risco do anúncio",
+      "Tudo o resto sem limite"
+    ]
+  }
 ] as const;
 
 export function AccountProvider({ children }: { children: ReactNode }) {
@@ -82,10 +96,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 }
 
 const TITLES: Record<GateReason, { title: string; text: string }> = {
-  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 3 pesquisas por dia no plano Grátis." },
-  photo: { title: "Cria a tua conta para pesquisar por foto", text: "É grátis e leva 1 minuto. Tens 3 pesquisas por dia no plano Grátis." },
+  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 6 pesquisas por semana no plano Grátis." },
+  photo: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. A pesquisa por foto faz parte do plano Pro." },
   product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
-  limit: { title: "Chegaste ao limite de pesquisas", text: "No Grátis, as pesquisas voltam amanhã. Ou passa para o Pro e fica com 100 por mês." }
+  limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e as funções de IA." },
+  "pro-photo": { title: "Pesquisa por foto é Pro", text: "Tira uma foto ou carrega uma imagem e encontramos o produto no Xianyu. Disponível no plano Pro." },
+  "pro-shops": { title: "Filtros de lojas são Pro", text: "Vê só as melhores lojas e os vendedores confiáveis. Disponível no plano Pro." },
+  "pro-pages": { title: "Mais páginas no Pro", text: "No Grátis vês as 2 primeiras páginas de cada pesquisa. No Pro vês todas, com troca instantânea." },
+  "pro-ai": { title: "Funções de IA são Pro", text: "Preço final até casa (frete + IVA) e análise de risco de cada anúncio. Disponível no plano Pro." }
 };
 
 function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | null; user: AccountUser | null; quota: AccountQuota | null; onClose: () => void }) {
@@ -143,7 +161,7 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
 
             {quota && reason === "limit" && (
               <p className="mt-4 text-sm text-muted">
-                Usaste {quota.used} de {quota.limit} pesquisas {periodo(quota)}. Voltam {quota.period === "day" ? "amanhã" : `a ${new Date(quota.resets_at).toLocaleDateString("pt-PT", { day: "numeric", month: "long" })}`}.
+                Usaste {quota.used} de {quota.limit} pesquisas {periodo(quota)}. Voltam {quando(quota)}.
               </p>
             )}
 
@@ -278,7 +296,19 @@ function ProCard({ plan, current, large }: { plan: Plan; current: boolean; large
 
 /** "hoje" ou "este mês", conforme o plano. */
 export function periodo(q: { period?: string } | null) {
-  return q?.period === "day" ? "hoje" : "este mês";
+  return q?.period === "day" ? "hoje" : q?.period === "week" ? "esta semana" : "este mês";
+}
+
+/** "amanhã" ou "a 7 de dezembro" (quando o limite recomeça). */
+export function quando(q: { period?: string; resets_at: string }) {
+  if (q.period === "day") return "amanhã";
+  const d = new Date(q.resets_at).toLocaleDateString("pt-PT", { weekday: q.period === "week" ? "long" : undefined, day: "numeric", month: "long" });
+  return `${q.period === "week" ? "na " : "a "}${d}`;
+}
+
+/** Plano pago (ou admin): tem acesso às funções Pro. */
+export function isPro(q: AccountQuota | null) {
+  return !!q && (q.plan === "pro" || q.is_admin);
 }
 
 /** "Restam 2 de 3 pesquisas hoje" (só com conta). */
@@ -288,7 +318,7 @@ export function QuotaNote({ className = "" }: { className?: string }) {
   const low = quota.remaining <= 2;
   return (
     <p className={`text-xs ${low ? "text-amber-300" : "text-faint"} ${className}`}>
-      {quota.remaining > 0 ? `Restam ${quota.remaining} de ${quota.limit} pesquisas ${periodo(quota)} (plano ${quota.plan_name}).` : `Usaste todas as pesquisas ${quota.period === "day" ? "de hoje" : "deste mês"}.`}{" "}
+      {quota.remaining > 0 ? `Restam ${quota.remaining} de ${quota.limit} pesquisas ${periodo(quota)} (plano ${quota.plan_name}).` : `Usaste todas as pesquisas ${quota.period === "day" ? "de hoje" : quota.period === "week" ? "desta semana" : "deste mês"}. Voltam ${quando(quota)}.`}{" "}
       {quota.plan === "free" && (
         <button type="button" onClick={() => gate("limit")} className="font-semibold text-brand-300 underline-offset-2 hover:underline">
           Ver planos

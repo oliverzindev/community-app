@@ -11,7 +11,7 @@ import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { ForYouFeed } from "./ForYouFeed";
 import { BestShops, isGoodShop } from "./BestShops";
-import { QuotaNote, useAccount } from "./Account";
+import { QuotaNote, isPro, useAccount } from "./Account";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -51,7 +51,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const { ready: accountReady, user, gate, setQuota } = useAccount();
+  const { ready: accountReady, user, quota, gate, setQuota } = useAccount();
+  const pro = isPro(quota);
+  const proRef = useRef(pro);
+  proRef.current = pro;
 
   // leva a página até à zona dos produtos (no telemóvel os filtros ficam por cima)
   const scrollToResults = useCallback(() => {
@@ -99,6 +102,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         if (!res.ok) {
           if (res.code === "AUTH_REQUIRED") gate("search");
           if (res.code === "LIMIT") gate("limit");
+          if (res.code === "PRO_REQUIRED") gate(apiQuery ? "pro-photo" : "pro-pages");
           setError(res.error || "Erro na pesquisa.");
           setRaw([]);
         } else {
@@ -130,6 +134,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const goToPage = useCallback(
     async (n: number) => {
       if (loadingMore || n < 1) return;
+      if (!proRef.current && n > FREE_PAGES) {
+        gate("pro-pages");
+        return;
+      }
       const done = () => requestAnimationFrame(() => {
         scrollBoxRef.current?.scrollTo({ top: 0 });
         resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
@@ -142,10 +150,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       if (n !== bounds.length + 1 || !more) return;
       const { q: lq, mk, s } = lastSearch.current;
       if (!lq) return;
+      // Pro: a página seguinte já foi pedida em segundo plano → aparece logo
+      const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
+      const pre = prefetch.current?.key === key ? prefetch.current.promise : null;
+      prefetch.current = null;
       setLoadingMore(true);
       requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
       try {
-        const blk = await fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA);
+        const blk = await (pre ?? fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA));
         if (blk.error) toast(blk.error, "err");
         const prev = raw || [];
         const add = dedupe(prev, blk.items).slice(prev.length);
@@ -165,8 +177,23 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         setLoadingMore(false);
       }
     },
-    [loadingMore, bounds, more, apiPage, raw, toast, reduce]
+    [loadingMore, bounds, more, apiPage, raw, toast, reduce, gate]
   );
+
+  // Pro: pede a página seguinte em segundo plano, para a troca de página ser instantânea
+  const prefetch = useRef<{ key: string; promise: ReturnType<typeof fetchBlock> } | null>(null);
+  useEffect(() => {
+    if (!pro || !more || loading || loadingMore || !raw) return;
+    const { q: lq, mk, s } = lastSearch.current;
+    if (!lq) return;
+    const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
+    if (prefetch.current?.key === key) return;
+    const promise = fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA);
+    promise.catch(() => {
+      if (prefetch.current?.key === key) prefetch.current = null;
+    });
+    prefetch.current = { key, promise };
+  }, [pro, more, loading, loadingMore, raw, apiPage]);
 
 
   // pesquisa vinda do endereço (?q=): espera até se saber se há sessão, e corre uma vez
@@ -218,15 +245,15 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         if (min != null && eur < min) return false;
         if (max != null && eur > max) return false;
       }
-      if (applied.lojas.melhores && !isGoodShop(p)) return false;
-      if (applied.lojas.confiavel && !p.trustedSeller) return false;
+      if (pro && applied.lojas.melhores && !isGoodShop(p)) return false;
+      if (pro && applied.lojas.confiavel && !p.trustedSeller) return false;
       return matchesConditions(p, applied.conditions);
     },
-    [applied, rate]
+    [applied, rate, pro]
   );
 
   // aplica filtros client-side sobre os resultados reais
-  const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || p.sellerName === shop)) : null), [raw, passes, shop]);
+  const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || !pro || p.sellerName === shop)) : null), [raw, passes, shop, pro]);
 
   const scrollBoxRef = useRef<HTMLDivElement>(null);
   const totalPaginas = bounds.length;
@@ -264,6 +291,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   async function onPhoto(file: File | undefined) {
     if (!file) return;
     if (!user) return gate("photo");
+    if (!pro) return gate("pro-photo");
     let img: Awaited<ReturnType<typeof compressImage>>;
     try {
       img = await compressImage(file);
@@ -276,6 +304,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     if (!r.ok || !r.queryZh) {
       setPhoto(null);
       if ((r as { code?: string }).code === "AUTH_REQUIRED") return gate("photo");
+      if ((r as { code?: string }).code === "PRO_REQUIRED") return gate("pro-photo");
       toast(r.error || "Não foi possível reconhecer a foto.", "err");
       return;
     }
@@ -312,7 +341,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           />
           <button
             type="button"
-            onClick={() => (user ? fileRef.current?.click() : gate("photo"))}
+            onClick={() => (!user ? gate("photo") : !pro ? gate("pro-photo") : fileRef.current?.click())}
             disabled={photo?.status === "reading"}
             aria-label="Pesquisar por foto"
             title="Pesquisar por foto"
@@ -365,7 +394,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       <div className="mt-5 flex flex-col gap-5 lg:flex-row">
         {/* Filtros */}
         <div className="lg:w-60 lg:shrink-0">
-          <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => setApplied(filters)} />
+          <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => setApplied(filters)} shopsLocked={!!user && !pro} onLocked={() => gate("pro-shops")} />
           <div className="mt-4 hidden space-y-4 xl:block">
             <SidePanel />
           </div>
@@ -405,7 +434,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </label>
             </div>
 
-            {!loading && !error && raw && raw.length > 0 && <BestShops items={raw} selected={shop} onSelect={setShop} />}
+            {!loading && !error && raw && raw.length > 0 && <BestShops items={raw} selected={shop} onSelect={setShop} locked={!pro} onLocked={() => gate("pro-shops")} />}
             {loading && <ResultsSkeleton />}
             <div aria-live="polite" className="sr-only">{loading ? "A pesquisar…" : raw ? `${items?.length ?? 0} resultados` : ""}</div>
             {!loading && error && (
@@ -444,11 +473,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                     ))}
                   </AnimatePresence>
                 </div>
-                <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} />
+                <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} lockAfter={pro ? undefined : FREE_PAGES} />
               </div>
             )}
             {!loading && !error && pageItems && pageItems.length === 0 && raw && raw.length > 0 && (
-              <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} />
+              <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} lockAfter={pro ? undefined : FREE_PAGES} />
             )}
             {!loading && !error && !raw && (
               <ForYouFeed
@@ -527,6 +556,9 @@ function SidePanel() {
   );
 }
 
+/** No plano Grátis vêem-se só as 2 primeiras páginas de cada pesquisa (o servidor também verifica). */
+const FREE_PAGES = 2;
+
 /** Cada página do site = 3 páginas da API (30 produtos; 6 linhas no PC, 15 no telemóvel). */
 const API_POR_PAGINA = 3;
 
@@ -577,7 +609,7 @@ async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number
 }
 
 /** Páginas: ‹ 1 2 3 … › — a seguinte à última carregada vai buscar mais produtos. */
-function Pagination({ cur, total, more, loading, onGo }: { cur: number; total: number; more: boolean; loading: boolean; onGo: (n: number) => void }) {
+function Pagination({ cur, total, more, loading, onGo, lockAfter }: { cur: number; total: number; more: boolean; loading: boolean; onGo: (n: number) => void; lockAfter?: number }) {
   const ultima = more ? total + 1 : total;
   if (ultima <= 1) return null;
   // mostra no máximo 7 números à volta da página atual
@@ -599,7 +631,7 @@ function Pagination({ cur, total, more, loading, onGo }: { cur: number; total: n
           aria-current={n === cur ? "page" : undefined}
           className={`${btn} ${n === cur ? "border-royal bg-royal text-white" : "border-line text-muted hover:border-royal hover:text-ink"}`}
         >
-          {loading && n === total + 1 ? <Spinner /> : n}
+          {loading && n === total + 1 ? <Spinner /> : lockAfter && n > lockAfter ? <span className="flex items-center gap-1">{n}<span aria-label="Pro" className="text-[10px]">🔒</span></span> : n}
         </button>
       ))}
       <button type="button" className={`${btn} border-line text-muted hover:border-royal hover:text-ink`} disabled={cur >= ultima || loading} onClick={() => onGo(cur + 1)} aria-label="Página seguinte">

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
 import { runSearch } from "@/lib/server/search";
-import { currentUser, getQuota, missingFunction } from "@/lib/server/account";
+import { currentUser, getQuota, missingFunction, userIsPro, FREE_MAX_API_PAGE } from "@/lib/server/account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +36,13 @@ export async function POST(req: Request) {
   if (!supabase || !user)
     return NextResponse.json({ ok: false, code: "AUTH_REQUIRED", error: "Entra na tua conta para pesquisar." } satisfies SearchResponse, { status: 401 });
 
+  // Funções Pro: pesquisa por foto e páginas além da 2.ª página do site
+  if ((kind === "photo" || page > FREE_MAX_API_PAGE) && !(await userIsPro(supabase)))
+    return NextResponse.json(
+      { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês as 2 primeiras páginas. Passa para o Pro para ver todas." } as SearchResponse,
+      { status: 403 }
+    );
+
   let logId: number | null = null;
   if (page === 1) {
     const { data, error } = await supabase.rpc("consume_search", { p_q: qPt, p_kind: kind, p_marketplace: marketplace });
@@ -46,7 +53,7 @@ export async function POST(req: Request) {
     const r = data as { ok: boolean; reason?: string; log_id?: number } | null;
     if (r && !r.ok) {
       const quota = await getQuota(supabase);
-      return NextResponse.json({ ok: false, code: "LIMIT", error: quota?.period === "day" ? "Chegaste ao limite de pesquisas de hoje." : "Chegaste ao limite de pesquisas deste mês.", quota } as SearchResponse, { status: 402 });
+      return NextResponse.json({ ok: false, code: "LIMIT", error: quota?.period === "day" ? "Chegaste ao limite de pesquisas de hoje." : quota?.period === "week" ? "Chegaste ao limite de pesquisas desta semana." : "Chegaste ao limite de pesquisas deste mês.", quota } as SearchResponse, { status: 402 });
     }
     logId = r?.log_id ?? null;
   } else {

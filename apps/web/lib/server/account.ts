@@ -9,7 +9,7 @@ export interface Quota {
   used: number;
   remaining: number;
   resets_at: string;
-  period?: "day" | "month";
+  period?: "day" | "week" | "month";
   is_admin: boolean;
 }
 
@@ -34,6 +34,15 @@ export async function getQuota(supabase: SupabaseClient): Promise<Quota | null> 
   }
   return (data as Quota) ?? null;
 }
+
+/** Plano pago (ou admin)? Usado para as funções Pro (foto, páginas >2, IA). Na dúvida, não. */
+export async function userIsPro(supabase: SupabaseClient): Promise<boolean> {
+  const q = await getQuota(supabase);
+  return !!q && (q.plan === "pro" || q.is_admin);
+}
+
+/** No Grátis vê-se até esta página da API (2 páginas do site × 3 páginas da API). */
+export const FREE_MAX_API_PAGE = 6;
 
 /**
  * Últimas pesquisas desta conta (termos diferentes, mais recentes primeiro), para o feed "Para ti".

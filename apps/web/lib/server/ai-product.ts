@@ -1,0 +1,224 @@
+/*
+ * Funções de IA do plano Pro, para um anúncio do Xianyu:
+ *  1) análise de risco (Gemini lê o anúncio traduzido e o perfil do vendedor);
+ *  2) preço final até Portugal: produto + portes na China + frete real da HipoBuy
+ *     (API pública da calculadora deles, pelo peso que a IA estima) + impostos.
+ * Resultado em cache por anúncio (6 h) para não repetir custos.
+ */
+import "server-only";
+import type { ProductDetail } from "@community/shared";
+import { availableModels } from "./vision";
+import { getRate } from "./exchange";
+
+export type Risco = "baixo" | "medio" | "alto";
+export type TipoAduaneiro = "eletronica" | "roupa" | "calcado" | "mala" | "brinquedo" | "cosmetica" | "outro";
+
+export interface AiAnalysis {
+  risco: Risco;
+  resumo: string;
+  estado: string;
+  alertas: string[];
+  positivos: string[];
+  pesoG: number;
+  tipo: TipoAduaneiro;
+}
+
+export interface FreightLine {
+  name: string;
+  days: string;
+  shipEur: number;
+  /** "incluidos" = linha com impostos já pagos (Tax free / Prepaid Duty); "destinatario" = pagos à chegada */
+  impostos: "incluidos" | "destinatario";
+}
+
+export interface FinalCost {
+  itemEur: number;
+  chinaPostEur: number;
+  pesoG: number;
+  /** linha mais barata com impostos incluídos */
+  best: (FreightLine & { totalEur: number }) | null;
+  /** linha mais barata com impostos pagos à chegada, para comparar */
+  alt: (FreightLine & { ivaEur: number; direitosEur: number; cttEur: number; totalEur: number }) | null;
+}
+
+export interface AiProductResult {
+  analysis: AiAnalysis | null;
+  cost: FinalCost | null;
+  at: number;
+}
+
+const cache = new Map<string, AiProductResult>();
+const TTL = 6 * 3600_000;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const ceil2 = (n: number) => Math.ceil(n * 100 - 1e-9) / 100;
+
+/* ---------------- frete HipoBuy ---------------- */
+
+const freightCache = new Map<number, { at: number; lines: FreightLine[] }>();
+
+/** Linhas de envio da HipoBuy para Portugal para este peso (g), já com o desconto em vigor. */
+export async function hipobuyFreight(weightG: number): Promise<FreightLine[]> {
+  const w = Math.max(100, Math.ceil(weightG / 100) * 100);
+  const hit = freightCache.get(w);
+  if (hit && Date.now() - hit.at < 3600_000) return hit.lines;
+  const res = await fetch("https://hipobuy.com/clientapi/logistics/estimate/international2", {
+    method: "POST",
+    headers: { "content-type": "application/json", "hipobuy-client-type": "WEB", environment: "WEB_H5", lang: "pt_PT", currency: "EUR" },
+    body: JSON.stringify({ categoryList: [], country: "PT", high: "", length: "", weight: w, width: "" }),
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!res.ok) throw new Error(`hipobuy ${res.status}`);
+  const j: any = await res.json();
+  const lines: FreightLine[] = (Array.isArray(j?.result) ? j.result : [])
+    .filter((x: any) => x?.isCarriable && x?.isShow !== false)
+    .map((x: any) => {
+      const price = Number(x.estTotalExpressCostDiscount ?? x.estTotalExpressCost);
+      const tariff = String(x.tariff ?? "");
+      return {
+        name: String(x.name || "").trim(),
+        days: x.minDeliveredDays && x.maxDeliveredDays ? `${x.minDeliveredDays}–${x.maxDeliveredDays} dias úteis` : "",
+        shipEur: round2(price),
+        // 2 = Tax free, 6 = Prepaid Duty (impostos pagos pela linha); 5 = pagos pelo destinatário
+        impostos: tariff === "5" ? "destinatario" : "incluidos"
+      } as FreightLine;
+    })
+    .filter((l: FreightLine) => l.name && Number.isFinite(l.shipEur) && l.shipEur > 0);
+  freightCache.set(w, { at: Date.now(), lines });
+  return lines;
+}
+
+/* ---------------- impostos (regras desde 1 jul 2026) ---------------- */
+
+/** Taxa de direitos aduaneiros aproximada por tipo, só para encomendas acima de 150 €. */
+const DIREITOS: Record<TipoAduaneiro, number> = {
+  eletronica: 0,
+  roupa: 0.12,
+  calcado: 0.17,
+  mala: 0.03,
+  brinquedo: 0,
+  cosmetica: 0,
+  outro: 0.04
+};
+
+export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, tipo: TipoAduaneiro, lines: FreightLine[]): FinalCost {
+  const cheapest = (imp: FreightLine["impostos"]) => lines.filter((l) => l.impostos === imp).sort((a, b) => a.shipEur - b.shipEur)[0] || null;
+  const inc = cheapest("incluidos");
+  const dst = cheapest("destinatario");
+  const base = itemEur + chinaPostEur;
+  let alt: FinalCost["alt"] = null;
+  if (dst) {
+    const valor = base + dst.shipEur; // valor aduaneiro: mercadoria + transporte
+    // até 150 € (valor da mercadoria): 3 € por tipo de produto; acima: taxa da pauta (aprox. por tipo)
+    const direitos = itemEur <= 150 ? 3 : valor * DIREITOS[tipo];
+    const iva = (valor + direitos) * 0.23;
+    const ctt = itemEur <= 150 ? 7 * 1.23 : 14 * 1.23; // desalfandegamento CTT + IVA
+    alt = { ...dst, direitosEur: round2(direitos), ivaEur: round2(iva), cttEur: round2(ctt), totalEur: round2(valor + direitos + iva + ctt) };
+  }
+  return {
+    itemEur: round2(itemEur),
+    chinaPostEur: round2(chinaPostEur),
+    pesoG,
+    best: inc ? { ...inc, totalEur: round2(base + inc.shipEur) } : null,
+    alt
+  };
+}
+
+/* ---------------- análise com Gemini ---------------- */
+
+const PROMPT = `És um especialista em compras no Xianyu (闲鱼, mercado chinês de segunda mão) a ajudar um comprador em Portugal.
+Analisa o anúncio abaixo e responde SÓ com JSON:
+{"risco":"baixo"|"medio"|"alto","resumo":"...","estado":"...","alertas":["..."],"positivos":["..."],"peso_g":number,"tipo":"eletronica"|"roupa"|"calcado"|"mala"|"brinquedo"|"cosmetica"|"outro"}
+Regras:
+- Português de Portugal, frases curtas e concretas. resumo: máx. 2 frases. estado: o estado real do produto segundo a descrição (ex.: "Usado, ecrã com risco ligeiro, bateria 86%").
+- alertas (0 a 4): sinais de risco REAIS no anúncio, por exemplo: réplica/imitação (高仿, 复刻, A货, 1:1, 原单, 莆田), "sem devoluções" (不退不换), defeitos, peças trocadas, bloqueio de conta/iCloud, preço muito abaixo do normal, descrição vaga, conta recente ou pouco crédito, poucas vendas, resposta lenta.
+- positivos (0 a 4): pontos a favor reais (nota fiscal/发票, caixa e acessórios, vendedor com crédito alto e muitas vendas, verificação, fotos reais).
+- Não inventes nada que não esteja no anúncio. Se não houver dados, diz isso.
+- risco: "alto" se houver sinais de réplica, bloqueio ou burla; "medio" com dúvidas importantes; "baixo" se o anúncio e o vendedor forem consistentes.
+- peso_g: peso estimado do produto JÁ EMBALADO para envio internacional, em gramas (ex.: telemóvel com caixa ~500, ténis com caixa ~1500, casaco ~1000, consola ~2500).
+- tipo: categoria para alfândega.`;
+
+function anuncioTexto(item: ProductDetail, itemEur: number | null): string {
+  const s = item.seller;
+  const linhas = [
+    `Título: ${item.title}${item.titlePt ? ` (PT: ${item.titlePt})` : ""}`,
+    `Preço: ¥${item.priceCny ?? "?"}${itemEur ? ` (≈ ${itemEur.toFixed(2)} €)` : ""}${item.originalPriceCny ? `; preço original indicado ¥${item.originalPriceCny}` : ""}`,
+    item.specs.length ? `Especificações: ${item.specs.map((x) => `${x.labelPt || x.label}: ${x.valuePt || x.value}`).join("; ")}` : "",
+    item.tags.length ? `Etiquetas: ${item.tags.map((t) => t.textPt || t.text).join(", ")}` : "",
+    `Descrição (original): ${item.desc.slice(0, 2500)}`,
+    item.descPt ? `Descrição (tradução): ${item.descPt.slice(0, 2500)}` : "",
+    s
+      ? `Vendedor: ${s.nick}; registado há ${s.regDays ?? "?"} dias; vendas ${s.soldCount ?? "?"}; anúncios ${s.itemCount ?? "?"}; crédito ${s.creditText || s.creditLevel || "?"}; taxa de resposta ${s.replyRate || "?"}; verificado ${s.verified ? "sim" : "não"}`
+      : "Vendedor: sem dados",
+    `Visualizações ${item.views ?? "?"}; interessados ${item.wants ?? "?"}; disponível: ${item.available ? "sim" : "não"}`
+  ];
+  return linhas.filter(Boolean).join("\n");
+}
+
+const TIPOS: TipoAduaneiro[] = ["eletronica", "roupa", "calcado", "mala", "brinquedo", "cosmetica", "outro"];
+const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()).slice(0, 4) : []);
+
+async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promise<AiAnalysis | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+  const models = await availableModels(key);
+  // para a análise preferimos o Flash (mais cuidadoso) e caímos para o Lite
+  const ordem = [...models.filter((m) => !/lite/.test(m)), ...models.filter((m) => /lite/.test(m))];
+  const started = Date.now();
+  for (const model of ordem.slice(0, 3)) {
+    const left = 24_000 - (Date.now() - started);
+    if (left < 3000) break;
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: `${PROMPT}\n\nANÚNCIO:\n${anuncioTexto(item, itemEur)}` }] }],
+          generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 2048 }
+        }),
+        signal: AbortSignal.timeout(left)
+      });
+      if (!res.ok) continue;
+      const j: any = await res.json();
+      const txt = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || "").join("");
+      const o = JSON.parse(txt);
+      const risco: Risco = ["baixo", "medio", "alto"].includes(o?.risco) ? o.risco : "medio";
+      const peso = Math.round(Number(o?.peso_g));
+      return {
+        risco,
+        resumo: String(o?.resumo || "").trim().slice(0, 400),
+        estado: String(o?.estado || "").trim().slice(0, 200),
+        alertas: strList(o?.alertas),
+        positivos: strList(o?.positivos),
+        pesoG: Number.isFinite(peso) && peso > 50 && peso < 30000 ? peso : 1000,
+        tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro"
+      };
+    } catch {
+      /* tenta o próximo modelo */
+    }
+  }
+  return null;
+}
+
+/** Análise + preço final de um anúncio (cache 6 h por anúncio). */
+export async function aiForProduct(item: ProductDetail): Promise<AiProductResult> {
+  const hit = cache.get(item.id);
+  if (hit && Date.now() - hit.at < TTL) return hit;
+  const { rate } = await getRate();
+  const itemEur = rate && item.priceCny != null ? ceil2(item.priceCny * rate) : null;
+  const chinaPostEur = rate && item.postageCny ? ceil2(item.postageCny * rate) : 0;
+  const analysis = await geminiAnalyse(item, itemEur);
+  let cost: FinalCost | null = null;
+  if (itemEur != null) {
+    const pesoG = analysis?.pesoG ?? 1000;
+    try {
+      const lines = await hipobuyFreight(pesoG);
+      cost = finalCost(itemEur, chinaPostEur, pesoG, analysis?.tipo ?? "outro", lines);
+    } catch (e) {
+      console.error("[ia] frete HipoBuy", (e as Error).message);
+    }
+  }
+  const out: AiProductResult = { analysis, cost, at: Date.now() };
+  if (analysis || cost) cache.set(item.id, out);
+  if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+  return out;
+}

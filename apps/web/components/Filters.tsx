@@ -37,12 +37,17 @@ export function Filters({
   value,
   counts,
   onChange,
-  onApply
+  onApply,
+  shopsLocked = false,
+  onLocked
 }: {
   value: FilterState;
   counts: Partial<Record<MarketplaceId, number>>;
   onChange: (f: FilterState) => void;
   onApply: () => void;
+  /** Plano Grátis: os filtros de lojas aparecem com cadeado e abrem a janela do Pro. */
+  shopsLocked?: boolean;
+  onLocked?: () => void;
 }) {
   return (
     <aside className="card h-max p-4">
@@ -117,14 +122,23 @@ export function Filters({
       </div>
 
       <div className="mt-5">
-        <p className="label">Lojas</p>
+        <p className="label flex items-center gap-2">
+          Lojas {shopsLocked && <span className="rounded-full bg-royal/20 px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-brand-300">🔒 Pro</span>}
+        </p>
         <div className="mt-2 space-y-1">
           {LOJAS.map((c) => (
             <label key={c.key} className="flex cursor-pointer items-start gap-2 rounded-lg px-1.5 py-1.5 text-sm hover:bg-surface2/50">
               <input
                 type="checkbox"
-                checked={value.lojas[c.key]}
-                onChange={(e) => onChange({ ...value, lojas: { ...value.lojas, [c.key]: e.target.checked } })}
+                checked={!shopsLocked && value.lojas[c.key]}
+                onChange={(e) => {
+                  if (shopsLocked) {
+                    e.preventDefault();
+                    onLocked?.();
+                    return;
+                  }
+                  onChange({ ...value, lojas: { ...value.lojas, [c.key]: e.target.checked } });
+                }}
                 className="mt-0.5 h-4 w-4 accent-royal"
               />
               <span className="flex flex-col">

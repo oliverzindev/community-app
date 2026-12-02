@@ -4,6 +4,7 @@
  * aberta dentro do site ao clicar num cartão. Os dados vêm de /api/produto,
  * já traduzidos no servidor. Enquanto carrega, mostra o que o cartão já sabe.
  */
+import { ProAiPanel } from "./ProAiPanel";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatCny, toEur, isHttps, xianyuItemUrl, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
@@ -246,6 +247,8 @@ export function ProductDetailBody({
                   <IconLink size={18} />
                 </button>
               </div>
+
+              {supported && <ProAiPanel productId={product.id} />}
 
               {state.status === "loading" && <DetailSkeleton />}
 
