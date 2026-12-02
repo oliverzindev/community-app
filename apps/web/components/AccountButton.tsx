@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useAccount } from "./Account";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
@@ -11,6 +12,7 @@ import { IconUser } from "./icons";
 export function AccountButton() {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
+  const { quota } = useAccount();
   const [email, setEmail] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -67,6 +69,16 @@ export function AccountButton() {
           className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface/95 shadow-lift backdrop-blur-md"
         >
           <p className="truncate border-b border-line px-4 py-3 text-xs text-muted">{email}</p>
+          {quota && !quota.is_admin && (
+            <p className="border-b border-line px-4 py-2.5 text-xs text-muted">
+              Plano {quota.plan_name}: {quota.remaining} de {quota.limit} pesquisas este mês
+            </p>
+          )}
+          {quota?.is_admin && (
+            <Link href="/admin" onClick={() => setOpen(false)} className="block w-full border-b border-line px-4 py-3 text-left text-sm text-ink transition-colors hover:bg-surface2">
+              Painel de admin
+            </Link>
+          )}
           <button onClick={sair} className="w-full px-4 py-3 text-left text-sm text-ink transition-colors hover:bg-surface2">
             Sair
           </button>
