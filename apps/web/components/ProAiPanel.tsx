@@ -24,6 +24,8 @@ interface Result {
     chinaPostEur: number;
     pesoG: number;
     dimCm: { c: number; l: number; a: number } | null;
+    categoria: { code: string; label: string } | null;
+    bloqueadas: { name: string; carrier: "DHL" | "DPD"; motivo: string }[];
     lines: Line[];
   } | null;
 }
@@ -117,6 +119,13 @@ function AiResult({ data }: { data: Result }) {
   const { analysis: a, cost: c } = data;
   return (
     <div className="mt-3 space-y-4">
+      {c && c.lines.length === 0 && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-100">
+          <p className="font-semibold">Nenhuma linha DHL ou DPD da HipoBuy aceita este produto{c.categoria ? ` (${c.categoria.label})` : ""}.</p>
+          <p className="mt-1 text-xs text-rose-200/80">Confirma com o suporte da HipoBuy antes de comprar.</p>
+        </div>
+      )}
+
       {c && c.lines.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-brand-300">Preço final até Portugal</p>
@@ -138,6 +147,11 @@ function AiResult({ data }: { data: Result }) {
                 {c.dimCm ? `${c.dimCm.c} × ${c.dimCm.l} × ${c.dimCm.a} cm` : "Medidas não estimadas"}
                 <span className="text-muted"> · {kg(c.pesoG)} real</span>
               </p>
+              {c.categoria && (
+                <p className="text-[11px] text-muted">
+                  Categoria HipoBuy: <span className="font-semibold text-ink">{c.categoria.label}</span>
+                </p>
+              )}
               {volMax(c.lines) > c.pesoG && (
                 <p className="text-[11px] text-muted">Peso volumétrico até {kg(volMax(c.lines))}: as transportadoras cobram o maior dos dois.</p>
               )}
@@ -171,6 +185,24 @@ function AiResult({ data }: { data: Result }) {
               </li>
             ))}
           </ul>
+          {c.bloqueadas.length > 0 && (
+            <details className="mt-2 text-xs text-muted">
+              <summary className="cursor-pointer font-semibold text-brand-300">
+                {c.bloqueadas.length} {c.bloqueadas.length === 1 ? "linha não aceita" : "linhas não aceitam"} este produto
+              </summary>
+              <ul className="mt-1.5 space-y-1">
+                {c.bloqueadas.map((b) => (
+                  <li key={b.name} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.03] px-2.5 py-1.5 opacity-70">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="rounded bg-white/10 px-1.5 py-px text-[10px] font-black text-white/70">{b.carrier}</span>
+                      <span className="truncate line-through">{b.name}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px]">{b.motivo}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <p className="mt-1.5 text-[11px] leading-4 text-faint">
             Preços diretos da calculadora da HipoBuy, com o desconto em vigor, para o pacote estimado acima. O valor final depende da pesagem e das medidas reais no armazém. Não inclui a taxa de serviço da HipoBuy.
           </p>

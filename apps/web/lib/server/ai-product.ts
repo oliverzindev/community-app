@@ -9,6 +9,7 @@ import "server-only";
 import type { ProductDetail } from "@community/shared";
 import { availableModels } from "./vision";
 import { getRate } from "./exchange";
+import { HIPO_CATEGORIES, hipoCategoryLabel, isHipoCategory } from "../hipobuy-categories";
 
 export type Risco = "baixo" | "medio" | "alto";
 export type TipoAduaneiro = "eletronica" | "roupa" | "calcado" | "mala" | "brinquedo" | "cosmetica" | "outro";
@@ -23,6 +24,8 @@ export interface AiAnalysis {
   /** medidas estimadas da embalagem para envio (cm) */
   dimCm: Dim | null;
   tipo: TipoAduaneiro;
+  /** categoria de produto da HipoBuy (decide que linhas aceitam o envio) */
+  categoriaHipo: string | null;
 }
 
 export interface Dim { c: number; l: number; a: number }
@@ -57,6 +60,10 @@ export interface FinalCost {
   chinaPostEur: number;
   pesoG: number;
   dimCm: Dim | null;
+  /** categoria HipoBuy usada no cálculo (código e rótulo) */
+  categoria: { code: string; label: string } | null;
+  /** linhas DHL/DPD que a HipoBuy recusa para esta categoria/pacote, com o motivo */
+  bloqueadas: { name: string; carrier: "DHL" | "DPD"; motivo: string }[];
   /** linhas DHL e DPD da HipoBuy para Portugal, da mais barata (total) para a mais cara */
   lines: CostLine[];
 }
@@ -74,25 +81,44 @@ const ceil2 = (n: number) => Math.ceil(n * 100 - 1e-9) / 100;
 
 /* ---------------- frete HipoBuy ---------------- */
 
-const freightCache = new Map<string, { at: number; lines: FreightLine[] }>();
+const freightCache = new Map<string, { at: number; res: FreightResult }>();
 
 /** Linhas de envio da HipoBuy para Portugal para este peso (g), já com o desconto em vigor. */
-export async function hipobuyFreight(weightG: number, dim?: Dim | null): Promise<FreightLine[]> {
+export interface FreightResult {
+  lines: FreightLine[];
+  bloqueadas: { name: string; carrier: "DHL" | "DPD"; motivo: string }[];
+}
+
+function motivoPt(r: string): string {
+  if (/prohibited/i.test(r)) return "Não aceita este tipo de produto";
+  if (/exceeds the maximum/i.test(r)) return "Pacote acima do limite da linha";
+  if (/below the minimum/i.test(r)) return "Pacote abaixo do mínimo da linha";
+  if (/size|dimension|length/i.test(r)) return "Medidas acima do limite da linha";
+  return r ? r.slice(0, 80) : "Indisponível";
+}
+
+export async function hipobuyFreight(weightG: number, dim?: Dim | null, categorias: string[] = []): Promise<FreightResult> {
   const w = Math.max(100, Math.ceil(weightG / 100) * 100);
   const d = dim ? { length: String(Math.ceil(dim.c)), width: String(Math.ceil(dim.l)), high: String(Math.ceil(dim.a)) } : { length: "", width: "", high: "" };
-  const ck = `${w}|${d.length}x${d.width}x${d.high}`;
+  const cats = categorias.filter(isHipoCategory);
+  const ck = `${w}|${d.length}x${d.width}x${d.high}|${cats.join(",")}`;
   const hit = freightCache.get(ck);
-  if (hit && Date.now() - hit.at < 3600_000) return hit.lines;
+  if (hit && Date.now() - hit.at < 3600_000) return hit.res;
   const res = await fetch("https://hipobuy.com/clientapi/logistics/estimate/international2", {
     method: "POST",
     headers: { "content-type": "application/json", "hipobuy-client-type": "WEB", environment: "WEB_H5", lang: "pt_PT", currency: "EUR" },
-    body: JSON.stringify({ categoryList: [], country: "PT", ...d, weight: w }),
+    body: JSON.stringify({ categoryList: cats, country: "PT", ...d, weight: w }),
     signal: AbortSignal.timeout(9000)
   });
   if (!res.ok) throw new Error(`hipobuy ${res.status}`);
   const j: any = await res.json();
-  const lines: FreightLine[] = (Array.isArray(j?.result) ? j.result : [])
-    .filter((x: any) => x?.isCarriable && x?.isShow !== false)
+  const all: any[] = (Array.isArray(j?.result) ? j.result : []).filter((x: any) => x?.isShow !== false);
+  const carrierOf = (name: string): "DHL" | "DPD" | null => (/CTT/i.test(name) ? null : /DHL/i.test(name) ? "DHL" : /DPD/i.test(name) ? "DPD" : null);
+  const bloqueadas = all
+    .filter((x) => !x?.isCarriable && carrierOf(String(x?.name || "")))
+    .map((x) => ({ name: String(x.name).trim(), carrier: carrierOf(String(x.name))!, motivo: motivoPt(String(x.rejectReason || "")) }));
+  const lines: FreightLine[] = all
+    .filter((x: any) => x?.isCarriable)
     .map((x: any): FreightLine | null => {
       const name = String(x.name || "").trim();
       // só DHL e DPD (sem CTT), como pedido
@@ -118,8 +144,9 @@ export async function hipobuyFreight(weightG: number, dim?: Dim | null): Promise
       };
     })
     .filter((l: FreightLine | null): l is FreightLine => !!l && Number.isFinite(l.shipEur) && l.shipEur > 0);
-  freightCache.set(ck, { at: Date.now(), lines });
-  return lines;
+  const out: FreightResult = { lines, bloqueadas };
+  freightCache.set(ck, { at: Date.now(), res: out });
+  return out;
 }
 
 /* ---------------- impostos (regras desde 1 jul 2026) ---------------- */
@@ -135,7 +162,16 @@ const DIREITOS: Record<TipoAduaneiro, number> = {
   outro: 0.04
 };
 
-export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, tipo: TipoAduaneiro, lines: FreightLine[], dimCm: Dim | null = null): FinalCost {
+export function finalCost(
+  itemEur: number,
+  chinaPostEur: number,
+  pesoG: number,
+  tipo: TipoAduaneiro,
+  freight: FreightResult,
+  dimCm: Dim | null = null,
+  categoria: string | null = null
+): FinalCost {
+  const lines = freight.lines;
   const base = itemEur + chinaPostEur;
   const out: CostLine[] = lines.map((l) => {
     let chegada = 0;
@@ -147,14 +183,22 @@ export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, 
     return { ...l, impostosChegadaEur: round2(chegada), totalEur: round2(base + l.shipEur + chegada) };
   });
   out.sort((a, b) => a.totalEur - b.totalEur);
-  return { itemEur: round2(itemEur), chinaPostEur: round2(chinaPostEur), pesoG, dimCm, lines: out };
+  return {
+    itemEur: round2(itemEur),
+    chinaPostEur: round2(chinaPostEur),
+    pesoG,
+    dimCm,
+    categoria: categoria ? { code: categoria, label: hipoCategoryLabel(categoria) } : null,
+    bloqueadas: freight.bloqueadas,
+    lines: out
+  };
 }
 
 /* ---------------- análise com Gemini ---------------- */
 
 const PROMPT = `És um especialista em compras no Xianyu (闲鱼, mercado chinês de segunda mão) a ajudar um comprador em Portugal.
 Analisa o anúncio abaixo e responde SÓ com JSON:
-{"risco":"baixo"|"medio"|"alto","resumo":"...","estado":"...","alertas":["..."],"positivos":["..."],"peso_g":number,"dim_cm":[comprimento,largura,altura],"tipo":"eletronica"|"roupa"|"calcado"|"mala"|"brinquedo"|"cosmetica"|"outro"}
+{"risco":"baixo"|"medio"|"alto","resumo":"...","estado":"...","alertas":["..."],"positivos":["..."],"peso_g":number,"dim_cm":[comprimento,largura,altura],"tipo":"eletronica"|"roupa"|"calcado"|"mala"|"brinquedo"|"cosmetica"|"outro","categoria_hipobuy":"CÓDIGO"}
 Regras:
 - Português de Portugal, frases curtas e concretas. resumo: máx. 2 frases. estado: o estado real do produto segundo a descrição (ex.: "Usado, ecrã com risco ligeiro, bateria 86%").
 - alertas (0 a 4): sinais de risco REAIS no anúncio, por exemplo: réplica/imitação (高仿, 复刻, A货, 1:1, 原单, 莆田), "sem devoluções" (不退不换), defeitos, peças trocadas, bloqueio de conta/iCloud, preço muito abaixo do normal, descrição vaga, conta recente ou pouco crédito, poucas vendas, resposta lenta.
@@ -163,7 +207,11 @@ Regras:
 - risco: "alto" se houver sinais de réplica, bloqueio ou burla; "medio" com dúvidas importantes; "baixo" se o anúncio e o vendedor forem consistentes.
 - peso_g: peso estimado do produto JÁ EMBALADO para envio internacional, em gramas (ex.: telemóvel com caixa ~500, ténis com caixa ~1500, casaco ~1000, consola ~2500).
 - dim_cm: medidas da caixa de envio em cm (comprimento, largura, altura), com a embalagem que a HipoBuy usaria (ex.: telemóvel com caixa ~20×12×8, ténis com caixa ~35×24×13, casaco dobrado em saco ~35×30×8, consola ~45×35×15). Se o anúncio disser que é sem caixa, usa uma embalagem justa.
-- tipo: categoria para alfândega.`;
+- tipo: categoria para alfândega.
+- categoria_hipobuy: escolhe UM código da lista de categorias da HipoBuy abaixo, o que melhor descreve o produto (marca, se tem bateria, se é líquido…). Telemóveis → ELECTRONICS_CELL_PHONE; portáteis → HIGH_VALUE_PRODUCTS_LAPTOP; auriculares Bluetooth → "ELECTRONICS_Wireless Bluetooth hea"; ténis Nike/Adidas → SHOES_INTERNATIONAL_BRAND; roupa sem marca → CLOTHING_ACCESSORIES_COMMON_GOODS; smartwatch → WATCHES_BUILT-IN_BATTERY_MAGNETISM; consolas e eletrónicos com bateria → ELECTRONICS_BUILT-IN_BATTERY_MAGNETISM.
+
+CATEGORIAS HIPOBUY (código = descrição):
+${HIPO_CATEGORIES.map((g) => `${g.label}: ${g.children.map(([c, l]) => `${c} = ${l}`).join("; ")}`).join("\n")}`;
 
 function anuncioTexto(item: ProductDetail, itemEur: number | null): string {
   const s = item.seller;
@@ -221,7 +269,8 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
         positivos: strList(o?.positivos),
         pesoG: Number.isFinite(peso) && peso > 50 && peso < 30000 ? peso : 1000,
         dimCm: dimOk ? { c: Math.ceil(dd[0]), l: Math.ceil(dd[1]), a: Math.ceil(dd[2]) } : null,
-        tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro"
+        tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro",
+        categoriaHipo: typeof o?.categoria_hipobuy === "string" && isHipoCategory(o.categoria_hipobuy.trim()) ? o.categoria_hipobuy.trim() : null
       };
     } catch {
       /* tenta o próximo modelo */
@@ -243,8 +292,9 @@ export async function aiForProduct(item: ProductDetail): Promise<AiProductResult
     const pesoG = analysis?.pesoG ?? 1000;
     try {
       const dim = analysis?.dimCm ?? null;
-      const lines = await hipobuyFreight(pesoG, dim);
-      cost = finalCost(itemEur, chinaPostEur, pesoG, analysis?.tipo ?? "outro", lines, dim);
+      const cat = analysis?.categoriaHipo ?? null;
+      const freight = await hipobuyFreight(pesoG, dim, cat ? [cat] : []);
+      cost = finalCost(itemEur, chinaPostEur, pesoG, analysis?.tipo ?? "outro", freight, dim, cat);
     } catch (e) {
       console.error("[ia] frete HipoBuy", (e as Error).message);
     }
