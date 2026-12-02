@@ -58,6 +58,8 @@ export interface SearchRequest {
   page?: number;
   priceMin?: number;
   priceMax?: number;
+  /** "photo" quando a pesquisa veio de uma foto (conta igual, mas fica registado). */
+  kind?: "text" | "photo";
 }
 
 export interface SearchResponse {
@@ -70,6 +72,18 @@ export interface SearchResponse {
   tookMs?: number;
   error?: string;
   code?: string;
+  /** Pesquisas do plano depois desta (só na 1.ª página). */
+  quota?: AccountQuota | null;
+}
+
+export interface AccountQuota {
+  plan: string;
+  plan_name: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  resets_at: string;
+  is_admin: boolean;
 }
 
 export interface RateInfo {

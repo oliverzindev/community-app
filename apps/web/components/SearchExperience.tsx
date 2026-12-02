@@ -11,6 +11,7 @@ import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
 import { ForYouFeed } from "./ForYouFeed";
 import { BestShops, isGoodShop } from "./BestShops";
+import { QuotaNote, useAccount } from "./Account";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -47,6 +48,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const { ready: accountReady, user, gate, setQuota } = useAccount();
 
   // leva a página até à zona dos produtos (no telemóvel os filtros ficam por cima)
   const scrollToResults = useCallback(() => {
@@ -64,6 +66,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     async (query: string, m: MarketplaceId | "all", s: SortKey, apiQuery?: string) => {
       // query = o que se mostra/guarda; apiQuery = termos enviados (ex.: chinês vindo da foto)
       if (query.trim().length < 2) return;
+      // pesquisar exige conta: mostra a janela de conta/planos em vez de pesquisar
+      if (!user) {
+        gate(apiQuery ? "photo" : "search");
+        return;
+      }
       const sent = (apiQuery || query).trim();
       const mk: MarketplaceId = m === "all" ? "xianyu" : m;
       // t = termos realmente enviados (ex.: chinês vindo da foto), para a página de pesquisa os reutilizar
@@ -84,8 +91,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       pushHistory(query.trim(), mk);
       router.replace(url, { scroll: false });
       try {
-        const res = await searchProducts({ q: sent, marketplace: mk, sort: s }, ac.signal);
+        const res = await searchProducts({ q: sent, marketplace: mk, sort: s, kind: apiQuery ? "photo" : "text" }, ac.signal);
+        if (res.quota) setQuota(res.quota);
         if (!res.ok) {
+          if (res.code === "AUTH_REQUIRED") gate("search");
+          if (res.code === "LIMIT") gate("limit");
           setError(res.error || "Erro na pesquisa.");
           setRaw([]);
         } else {
@@ -105,7 +115,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         setLoading(false);
       }
     },
-    [router, pathname]
+    [router, pathname, user, gate, setQuota]
   );
 
   const loadMore = useCallback(async () => {
@@ -139,9 +149,20 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   }, [page, loadingMore, toast]);
 
 
+  // pesquisa vinda do endereço (?q=): espera até se saber se há sessão, e corre uma vez
+  const ranFromUrl = useRef(false);
   useEffect(() => {
+    if (!accountReady || ranFromUrl.current) return;
+    ranFromUrl.current = true;
     const iq = params.get("q");
-    if (iq) run(iq, ((params.get("m") as MarketplaceId) || "xianyu"), "relevance", params.get("t") || undefined);
+    if (iq) {
+      setQ(iq);
+      run(iq, ((params.get("m") as MarketplaceId) || "xianyu"), "relevance", params.get("t") || undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountReady]);
+
+  useEffect(() => {
     // vindo de uma pesquisa feita noutra página (ex.: início): repõe a foto e desce até aos produtos
     try {
       const saved = sessionStorage.getItem("cr-photo");
@@ -240,6 +261,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
+    if (!user) return gate("photo");
     let img: Awaited<ReturnType<typeof compressImage>>;
     try {
       img = await compressImage(file);
@@ -251,6 +273,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     const r = await identifyPhoto(img.base64, img.mime);
     if (!r.ok || !r.queryZh) {
       setPhoto(null);
+      if ((r as { code?: string }).code === "AUTH_REQUIRED") return gate("photo");
       toast(r.error || "Não foi possível reconhecer a foto.", "err");
       return;
     }
@@ -287,7 +310,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           />
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => (user ? fileRef.current?.click() : gate("photo"))}
             disabled={photo?.status === "reading"}
             aria-label="Pesquisar por foto"
             title="Pesquisar por foto"
@@ -300,6 +323,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {loading ? "A pesquisar" : "Pesquisar"}
           </button>
         </form>
+      )}
+      {showSearchBar && (
+        <QuotaNote className="mt-2 px-1" />
       )}
 
       <AnimatePresence>

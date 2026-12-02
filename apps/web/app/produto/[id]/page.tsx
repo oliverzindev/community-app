@@ -12,9 +12,11 @@ import { getXianyuDetail } from "@/lib/server/product-detail";
 import { getRate } from "@/lib/server/exchange";
 import { joaConfigured } from "@/lib/server/justoneapi";
 import { ProductPage } from "@/components/ProductPage";
+import { currentUser } from "@/lib/server/account";
+import Link from "next/link";
 
-// a mesma página fica em cache 10 min: várias pessoas a abrir o mesmo link só gastam 1 consulta
-export const revalidate = 600;
+// exige conta (lê a sessão), por isso é gerada a cada pedido; o detalhe tem cache de 30 min no servidor
+export const dynamic = "force-dynamic";
 
 type Load = { item: ProductDetail | null; error: string | null };
 
@@ -49,6 +51,25 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 
 export default async function Page({ params }: { params: { id: string } }) {
   if (!/^\d{6,}$/.test(params.id)) notFound();
+  // ver o produto exige conta: sem sessão não se gasta nenhum pedido ao fornecedor
+  const { user } = await currentUser();
+  if (!user) {
+    const next = encodeURIComponent(`/produto/${params.id}`);
+    return (
+      <div className="container-app py-16">
+        <div className="card mx-auto max-w-lg p-8 text-center">
+          <h1 className="font-display text-2xl font-black uppercase text-ink">Entra para ver este produto</h1>
+          <p className="mt-2 text-sm text-muted">
+            Alguém partilhou contigo um produto do Xianyu. Com uma conta grátis vês as fotos, as especificações traduzidas e o preço em euros.
+          </p>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+            <Link href={`/registo?next=${next}`} className="btn btn-primary flex-1 py-3">Criar conta grátis</Link>
+            <Link href={`/login?next=${next}`} className="btn btn-ghost flex-1 py-3">Já tenho conta</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const { item, error } = await load(params.id);
   const product: Product = {
     id: params.id,

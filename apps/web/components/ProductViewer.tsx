@@ -12,6 +12,7 @@ import { productBadges, BADGE_TONE } from "@/lib/badges";
 import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
+import { useAccount } from "./Account";
 import { IconCart, IconChevron, IconClose, IconExternal, IconHeart, IconLink } from "./icons";
 
 const Ctx = createContext<(p: Product) => void>(() => {});
@@ -26,14 +27,20 @@ export function ProductViewerProvider({ children }: { children: ReactNode }) {
     getRate().then((r) => setRate(r.rate));
   }, []);
 
+  const { user, gate } = useAccount();
   const open = useCallback((p: Product) => {
+    // ver o detalhe exige conta
+    if (!user) {
+      gate("product");
+      return;
+    }
     setProduct(p);
     // o botão "voltar" do telemóvel fecha a janela em vez de sair da página
     if (!pushed.current) {
       window.history.pushState({ crViewer: true }, "", window.location.href);
       pushed.current = true;
     }
-  }, []);
+  }, [user, gate]);
 
   const close = useCallback(() => {
     setProduct(null);

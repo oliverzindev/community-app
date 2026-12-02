@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
 import { runSearch } from "@/lib/server/search";
+import { currentUser, getQuota, missingFunction } from "@/lib/server/account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,40 @@ export async function POST(req: Request) {
   const sort = ["relevance", "newest", "price_asc", "price_desc"].includes(body.sort) ? body.sort : "relevance";
   const page = clampInt(body.page, 1, 50, 1);
 
+  const kind = body.kind === "photo" ? "photo" : "text";
+
+  // Pesquisar exige conta. A contagem é feita na base de dados (o browser não mexe nela):
+  // página 1 = pesquisa nova (gasta 1 do plano); páginas seguintes da mesma pesquisa não gastam.
+  const { supabase, user } = await currentUser();
+  if (!supabase || !user)
+    return NextResponse.json({ ok: false, code: "AUTH_REQUIRED", error: "Entra na tua conta para pesquisar." } satisfies SearchResponse, { status: 401 });
+
+  let logId: number | null = null;
+  if (page === 1) {
+    const { data, error } = await supabase.rpc("consume_search", { p_q: qPt, p_kind: kind, p_marketplace: marketplace });
+    if (error && !missingFunction(error)) {
+      console.error("[search] consume_search", error.message);
+      return NextResponse.json({ ok: false, code: "QUOTA_ERROR", error: "Não foi possível verificar o teu plano. Tenta de novo." } satisfies SearchResponse, { status: 503 });
+    }
+    const r = data as { ok: boolean; reason?: string; log_id?: number } | null;
+    if (r && !r.ok) {
+      const quota = await getQuota(supabase);
+      return NextResponse.json({ ok: false, code: "LIMIT", error: "Chegaste ao limite de pesquisas deste mês.", quota } as SearchResponse, { status: 402 });
+    }
+    logId = r?.log_id ?? null;
+  } else {
+    const { data, error } = await supabase.rpc("log_search_page", { p_q: qPt, p_page: page, p_marketplace: marketplace });
+    const r = data as { ok: boolean; reason?: string; log_id?: number } | null;
+    if (!error && r && !r.ok)
+      return NextResponse.json({ ok: false, code: "NEW_SEARCH", error: "Faz a pesquisa de novo para ver mais." } satisfies SearchResponse, { status: 409 });
+    logId = r?.log_id ?? null;
+  }
+
   const { status, body: out } = await runSearch(qPt, marketplace, sort, page);
-  return NextResponse.json(out, { status, headers: { "cache-control": "no-store" } });
+  if (logId != null) {
+    // custo aproximado: ¥0,10 por pedido ao fornecedor (o 2.º pedido de reserva quase nunca acontece)
+    await supabase.rpc("finish_search", { p_log_id: logId, p_items: out.items?.length ?? 0, p_took_ms: out.tookMs ?? 0, p_q_zh: out.query ?? "", p_cost_cny: out.ok ? 0.1 : 0 });
+  }
+  const quota = page === 1 ? await getQuota(supabase) : undefined;
+  return NextResponse.json({ ...out, quota } as SearchResponse, { status, headers: { "cache-control": "no-store" } });
 }

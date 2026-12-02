@@ -5,6 +5,7 @@ import { Nav } from "@/components/Nav";
 import { Footer } from "@/components/Footer";
 import { ToastProvider } from "@/components/Toast";
 import { ProductViewerProvider } from "@/components/ProductViewer";
+import { AccountProvider } from "@/components/Account";
 import "./globals.css";
 
 // Archivo variável: largura 62–125 (títulos largos, estilo streetwear) e peso 100–900.
@@ -43,11 +44,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Saltar para o conteúdo
         </a>
         <ToastProvider>
+          <AccountProvider>
           <ProductViewerProvider>
             <Nav />
             <main id="conteudo" className="flex-1">{children}</main>
             <Footer />
           </ProductViewerProvider>
+          </AccountProvider>
         </ToastProvider>
       </body>
     </html>

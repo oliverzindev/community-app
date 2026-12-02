@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { photoToQuery, visionConfigured, VisionError } from "@/lib/server/vision";
+import { currentUser } from "@/lib/server/account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ function fail(code: string, error: string, status: number, detail?: string) {
 
 export async function POST(req: Request) {
   if (!visionConfigured()) return fail("NO_KEY", "A pesquisa por foto ainda não está ligada.", 503);
+  const { user } = await currentUser();
+  if (!user) return fail("AUTH_REQUIRED", "Entra na tua conta para pesquisar por foto.", 401);
 
   let body: any;
   try {

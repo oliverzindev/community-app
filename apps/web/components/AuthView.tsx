@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
@@ -24,6 +24,15 @@ export function AuthView({ mode }: { mode: Mode }) {
   const [done, setDone] = useState<string | null>(null);
 
   const isLogin = mode === "login";
+  // para onde voltar depois de entrar (?next=, só caminhos deste site)
+  const [next, setNext] = useState("/");
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const n = sp.get("next") || "/";
+    setNext(n.startsWith("/") && !n.startsWith("//") ? n : "/");
+    if (sp.get("confirmado")) setDone("Email confirmado. Já podes entrar.");
+    if (sp.get("erro") === "link") setError("O link de confirmação expirou ou já foi usado. Entra ou cria a conta de novo.");
+  }, []);
 
   async function falhar(msg: string) {
     setError(msg);
@@ -44,22 +53,28 @@ export function AuthView({ mode }: { mode: Mode }) {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
           setLoading(false);
+          if (/not confirmed/i.test(error.message)) return falhar("Ainda não confirmaste o email. Abre o link que te enviámos (vê também o spam).");
           return falhar(/invalid/i.test(error.message) ? "Email ou palavra-passe errados." : error.message);
         }
-        router.replace("/");
+        router.replace(next);
         router.refresh();
       } else {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          // o link do email volta para este site e para onde a pessoa estava
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` }
+        });
         if (error) {
           setLoading(false);
           return falhar(/registered|already/i.test(error.message) ? "Já existe uma conta com este email." : error.message);
         }
         if (data.session) {
-          router.replace("/");
+          router.replace(next);
           router.refresh();
         } else {
           setLoading(false);
-          setDone("Conta criada. Confirma no email que te enviámos para entrares.");
+          setDone(`Conta criada. Enviámos um link de confirmação para ${email} — abre-o para ativar a conta (vê também o spam).`);
         }
       }
     } catch {
@@ -196,11 +211,11 @@ export function AuthView({ mode }: { mode: Mode }) {
             <motion.p variants={item} className="mt-6 text-sm text-muted">
               {isLogin ? (
                 <>Ainda não tens conta?{" "}
-                  <Link href="/registo" className="font-semibold text-brand-300 underline-offset-4 hover:text-brand-400 hover:underline">Criar conta</Link>
+                  <Link href={`/registo?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-300 underline-offset-4 hover:text-brand-400 hover:underline">Criar conta</Link>
                 </>
               ) : (
                 <>Já tens conta?{" "}
-                  <Link href="/login" className="font-semibold text-brand-300 underline-offset-4 hover:text-brand-400 hover:underline">Entrar</Link>
+                  <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-300 underline-offset-4 hover:text-brand-400 hover:underline">Entrar</Link>
                 </>
               )}
             </motion.p>
