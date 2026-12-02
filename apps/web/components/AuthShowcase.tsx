@@ -7,10 +7,10 @@ import { AnimatedBadge } from "./AnimatedBadge";
 const BALOES = [
   { de: "ténis Nike", para: "耐克球鞋", nota: "Tradução automática" },
   { de: "¥ 3000", para: "≈ 471 €", nota: "Preço em euros" },
-  { de: "Gostei", para: "Comprar na HipoBuy", nota: "Compra direta" }
+  { de: "Gostei", para: "Comprar na HipoBuy", nota: "Parceiro oficial" }
 ];
 
-/** Selo animado da marca a flutuar, com um balão que mostra o fluxo pesquisar → converter → comprar. */
+/** Selo animado da marca e o logótipo da HipoBuy (parceiro oficial) a flutuar, com um balão que mostra o fluxo pesquisar → converter → comprar. */
 export function AuthShowcase() {
   const reduce = useReducedMotion();
   const [i, setI] = useState(0);
@@ -54,6 +54,20 @@ export function AuthShowcase() {
         transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
       >
         <AnimatedBadge size={196} />
+      </motion.div>
+
+      {/* HipoBuy (parceiro oficial): logótipo oficial, sem alterações, num círculo branco a flutuar ao lado */}
+      <motion.div
+        className="absolute bottom-10 right-0 z-10 grid h-[78px] w-[78px] place-items-center overflow-hidden rounded-full border-2 bg-white shadow-[0_10px_28px_-10px_rgba(46,91,255,.7)]"
+        animate={
+          reduce
+            ? undefined
+            : { y: [0, -12, 0], scale: i === 2 ? 1.12 : 1, borderColor: i === 2 ? "#2E5BFF" : "rgba(255,255,255,0.6)" }
+        }
+        transition={{ y: { duration: 4.5, repeat: Infinity, ease: "easeInOut", delay: 1.2 }, scale: { duration: 0.35 }, borderColor: { duration: 0.35 } }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/hipobuy-logo.png" alt="" width={78} height={78} className="h-full w-full object-contain p-2" />
       </motion.div>
 
       {/* pontos: em que passo vai o balão */}
