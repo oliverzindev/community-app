@@ -41,7 +41,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [rate, setRate] = useState<number | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters());
   const [applied, setApplied] = useState<FilterState>(emptyFilters());
-  const [page, setPage] = useState(1);
+  // paginação: cada página do site junta API_POR_PAGINA páginas da API (10 produtos cada)
+  const [apiPage, setApiPage] = useState(1); // última página da API já carregada
+  const [bounds, setBounds] = useState<number[]>([0]); // índice em `raw` onde começa cada página do site
+  const [cur, setCur] = useState(1); // página do site a ver
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
@@ -99,12 +102,17 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           setError(res.error || "Erro na pesquisa.");
           setRaw([]);
         } else {
-          const list = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
-          setRaw(list);
-          setPage(1);
-          setMore(list.length >= 10); // página cheia → pode haver mais
+          const first = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
           lastSearch.current = { q: sent, mk, s };
-          setMeta(`${list.length} produtos${res.cached ? " · cache" : res.tookMs ? ` · ${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
+          // completa a 1.ª página do site com as páginas 2..API_POR_PAGINA da API (não gastam pesquisas)
+          const resto = first.length >= 10 ? await fetchBlock(sent, mk, s, 2, API_POR_PAGINA - 1, ac.signal) : { items: [], last: 1, full: false };
+          const list = dedupe(first, resto.items);
+          setRaw(list);
+          setBounds([0]);
+          setCur(1);
+          setApiPage(first.length >= 10 ? resto.last : 1);
+          setMore(first.length >= 10 && resto.full);
+          setMeta(`${res.cached ? "cache" : res.tookMs ? `${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
         }
       } catch (e) {
         if ((e as Error).name !== "AbortError") {
@@ -118,35 +126,46 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     [router, pathname, user, gate, setQuota]
   );
 
-  const loadMore = useCallback(async () => {
-    if (loadingMore) return;
-    const { q: lq, mk, s } = lastSearch.current;
-    if (!lq) return;
-    const next = page + 1;
-    setLoadingMore(true);
-    try {
-      const res = await searchProducts({ q: lq, marketplace: mk, sort: s, page: next });
-      if (res.ok) {
-        const novos = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
-        setRaw((prev) => {
-          const seen = new Set((prev || []).map((p) => `${p.marketplace}-${p.id}`));
-          const add = novos.filter((p) => !seen.has(`${p.marketplace}-${p.id}`));
-          const total = [...(prev || []), ...add];
-          setMeta(`${total.length} produtos`);
-          return total;
-        });
-        setPage(next);
-        setMore(novos.length >= 10);
-      } else {
-        setMore(false);
-        if (res.error) toast(res.error, "err");
+  // vai para a página n do site; se for a seguinte à última carregada, vai buscar mais um bloco
+  const goToPage = useCallback(
+    async (n: number) => {
+      if (loadingMore || n < 1) return;
+      const done = () => requestAnimationFrame(() => {
+        scrollBoxRef.current?.scrollTo({ top: 0 });
+        resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      });
+      if (n <= bounds.length) {
+        setCur(n);
+        done();
+        return;
       }
-    } catch {
-      /* ignora */
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [page, loadingMore, toast]);
+      if (n !== bounds.length + 1 || !more) return;
+      const { q: lq, mk, s } = lastSearch.current;
+      if (!lq) return;
+      setLoadingMore(true);
+      try {
+        const blk = await fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA);
+        if (blk.error) toast(blk.error, "err");
+        const prev = raw || [];
+        const add = dedupe(prev, blk.items).slice(prev.length);
+        if (add.length === 0) {
+          setMore(false);
+          return;
+        }
+        setRaw([...prev, ...add]);
+        setBounds((b) => [...b, prev.length]);
+        setApiPage(blk.last);
+        setMore(blk.full);
+        setCur(n);
+        done();
+      } catch {
+        /* ignora */
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [loadingMore, bounds, more, apiPage, raw, toast, reduce]
+  );
 
 
   // pesquisa vinda do endereço (?q=): espera até se saber se há sessão, e corre uma vez
@@ -208,35 +227,17 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   // aplica filtros client-side sobre os resultados reais
   const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || p.sellerName === shop)) : null), [raw, passes, shop]);
 
-  // Scroll infinito: quando o fim da lista se aproxima, carrega a página seguinte sozinho.
-  // Em PC grande a lista rola dentro do próprio painel, por isso esse painel é a "janela" observada.
-  const sentinelRef = useRef<HTMLDivElement>(null);
   const scrollBoxRef = useRef<HTMLDivElement>(null);
-  const loadMoreRef = useRef(loadMore);
-  loadMoreRef.current = loadMore;
-  const hasItems = !!items && items.length > 0;
-  useEffect(() => {
-    const el = sentinelRef.current;
-    // até 20 páginas (200 produtos) seguidas sozinho; depois disso, só com o botão (cada página custa um pedido à API)
-    if (!el || !more || loading || !hasItems || page >= 20 || typeof IntersectionObserver === "undefined") return;
-    const box = scrollBoxRef.current;
-    const root = box && getComputedStyle(box).overflowY === "auto" ? box : null;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) loadMoreRef.current();
-      },
-      { root, rootMargin: "0px 0px 200px 0px" }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [more, loading, hasItems, loadingMore, raw?.length, page]);
-
-  // Se os filtros escondem tudo o que já veio (ex.: "Vendedor confiável" numa página sem nenhum),
-  // continua a ir buscar páginas sozinho até encontrar algum ou chegar ao limite de 20.
-  const autoBuscando = !loading && !!raw?.length && !!items && items.length === 0 && more && page < 20;
-  useEffect(() => {
-    if (autoBuscando && !loadingMore) loadMoreRef.current();
-  }, [autoBuscando, loadingMore, raw?.length]);
+  const totalPaginas = bounds.length;
+  // produtos da página atual (os filtros aplicam-se só a esta página)
+  const pageItems = useMemo(() => {
+    if (!items || !raw) return items;
+    const ini = bounds[cur - 1] ?? 0;
+    const fim = bounds[cur] ?? raw.length;
+    const dentro = new Set(raw.slice(ini, fim).map((p) => `${p.marketplace}-${p.id}`));
+    return items.filter((p) => dentro.has(`${p.marketplace}-${p.id}`));
+  }, [items, raw, bounds, cur]);
+  const naPagina = raw ? (bounds[cur] ?? raw.length) - (bounds[cur - 1] ?? 0) : 0;
 
   // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
   // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
@@ -374,13 +375,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         <div className="min-w-0 flex-1 lg:flex lg:min-h-[680px] lg:flex-col">
           <MarketplaceTabs value={market} onChange={setMarket} />
 
-          <div ref={resultsRef} className="mt-4 scroll-mt-20 lg:flex lg:min-h-0 lg:flex-[1_1_0px] lg:flex-col">
+          {/* com resultados, a caixa dos produtos acompanha a altura dos filtros; o feed (sem pesquisa) cresce com a página */}
+          <div ref={resultsRef} className={`mt-4 scroll-mt-20 ${raw || loading ? "lg:flex lg:min-h-0 lg:flex-[1_1_0px] lg:flex-col" : ""}`}>
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="text-sm text-muted">
                 {raw && raw.length > 0 && (
                   <>
                     <span className="font-semibold text-ink">Resultados{q ? ` para “${q}”` : ""}</span>
-                    <span className="ml-2 text-xs text-faint">{meta}</span>
+                    <span className="ml-2 text-xs text-faint">Página {cur}{more || totalPaginas > 1 ? ` de ${more ? `${totalPaginas}+` : totalPaginas}` : ""} · {naPagina} produtos{meta ? ` · ${meta}` : ""}</span>
                   </>
                 )}
               </div>
@@ -408,29 +410,21 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {!loading && error && (
               <div className="card p-8 text-center"><p className="text-ink">{error}</p><p className="mt-1 text-sm text-faint">Tenta de novo ou muda os termos.</p></div>
             )}
-            {!loading && !error && items && items.length === 0 && (
+            {!loading && !error && pageItems && pageItems.length === 0 && (
               <div className="card p-10 text-center text-muted">
-                <p className="text-ink">{autoBuscando ? "Ainda nada com estes filtros." : raw && raw.length ? "Nenhum resultado com estes filtros." : "Sem resultados."}</p>
+                <p className="text-ink">{raw && raw.length ? "Nenhum resultado com estes filtros nesta página." : "Sem resultados."}</p>
                 <p className="mt-1 text-sm text-faint">
-                  {autoBuscando
-                    ? `A procurar mais produtos que passem os filtros… (${raw?.length} vistos)`
-                    : raw && raw.length
-                      ? `Nenhum dos ${raw.length} produtos carregados corresponde. Ajusta os filtros ou experimenta outros termos.`
-                      : "Experimenta outros termos."}
+                  {raw && raw.length
+                    ? `Nenhum dos ${naPagina} produtos desta página corresponde. Ajusta os filtros ou vê a página seguinte.`
+                    : "Experimenta outros termos."}
                 </p>
-                {raw && raw.length > 0 && more && (
-                  <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost mt-5 px-6 py-2.5 text-sm">
-                    {loadingMore && <Spinner />}
-                    {loadingMore ? "A carregar…" : "Carregar mais resultados"}
-                  </button>
-                )}
               </div>
             )}
-            {!loading && !error && items && items.length > 0 && (
+            {!loading && !error && pageItems && pageItems.length > 0 && (
               <div ref={scrollBoxRef} className="results-scroll lg:h-0 lg:flex-[1_1_0px] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+                <div key={`pagina-${cur}`} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                   <AnimatePresence initial={!reduce}>
-                    {items.map((p, i) => (
+                    {pageItems.map((p, i) => (
                       <motion.div
                         key={`${p.marketplace}-${p.id}`}
                         className="h-full"
@@ -444,16 +438,11 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                     ))}
                   </AnimatePresence>
                 </div>
-                {more && (
-                  <div ref={sentinelRef} className="mt-4 flex justify-center">
-                    {/* carrega sozinho ao chegar aqui; o botão fica como alternativa */}
-                    <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost px-6 py-2.5 text-sm">
-                      {loadingMore && <Spinner />}
-                      {loadingMore ? "A carregar mais produtos…" : "Carregar mais"}
-                    </button>
-                  </div>
-                )}
+                <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} />
               </div>
+            )}
+            {!loading && !error && pageItems && pageItems.length === 0 && raw && raw.length > 0 && (
+              <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} />
             )}
             {!loading && !error && !raw && (
               <ForYouFeed
@@ -529,5 +518,77 @@ function SidePanel() {
             </a>
           </div>
     </>
+  );
+}
+
+/** Cada página do site = 3 páginas da API (30 produtos; 6 linhas no PC, 15 no telemóvel). */
+const API_POR_PAGINA = 3;
+
+function dedupe(prev: Product[], add: Product[]): Product[] {
+  const seen = new Set(prev.map((p) => `${p.marketplace}-${p.id}`));
+  const out = [...prev];
+  for (const p of add) {
+    const k = `${p.marketplace}-${p.id}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(p);
+  }
+  return out;
+}
+
+/** Vai buscar `count` páginas seguidas da API a partir de `from` (páginas >1 não gastam pesquisas). */
+async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number, count: number, signal?: AbortSignal) {
+  const items: Product[] = [];
+  let last = from - 1;
+  let full = true;
+  let error: string | undefined;
+  for (let pg = from; pg < from + count; pg++) {
+    const res = await searchProducts({ q, marketplace: mk, sort: s, page: pg }, signal);
+    if (!res.ok) {
+      error = res.error;
+      full = false;
+      break;
+    }
+    const got = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
+    items.push(...got);
+    last = pg;
+    if (got.length < 10) {
+      full = false; // página incompleta: não há mais
+      break;
+    }
+  }
+  return { items, last: Math.max(last, from - 1), full, error };
+}
+
+/** Páginas: ‹ 1 2 3 … › — a seguinte à última carregada vai buscar mais produtos. */
+function Pagination({ cur, total, more, loading, onGo }: { cur: number; total: number; more: boolean; loading: boolean; onGo: (n: number) => void }) {
+  const ultima = more ? total + 1 : total;
+  if (ultima <= 1) return null;
+  // mostra no máximo 7 números à volta da página atual
+  const nums: number[] = [];
+  const ini = Math.max(1, Math.min(cur - 3, ultima - 6));
+  for (let n = ini; n <= Math.min(ultima, ini + 6); n++) nums.push(n);
+  const btn = "grid h-10 min-w-10 place-items-center rounded-xl border px-3 text-sm font-semibold transition-colors disabled:opacity-40";
+  return (
+    <nav aria-label="Páginas de resultados" className="mt-6 flex flex-wrap items-center justify-center gap-1.5">
+      <button type="button" className={`${btn} border-line text-muted hover:border-royal hover:text-ink`} disabled={cur <= 1 || loading} onClick={() => onGo(cur - 1)} aria-label="Página anterior">
+        ‹
+      </button>
+      {nums.map((n) => (
+        <button
+          key={n}
+          type="button"
+          onClick={() => onGo(n)}
+          disabled={loading}
+          aria-current={n === cur ? "page" : undefined}
+          className={`${btn} ${n === cur ? "border-royal bg-royal text-white" : "border-line text-muted hover:border-royal hover:text-ink"}`}
+        >
+          {loading && n === total + 1 ? <Spinner /> : n}
+        </button>
+      ))}
+      <button type="button" className={`${btn} border-line text-muted hover:border-royal hover:text-ink`} disabled={cur >= ultima || loading} onClick={() => onGo(cur + 1)} aria-label="Página seguinte">
+        {loading ? <Spinner /> : "›"}
+      </button>
+    </nav>
   );
 }

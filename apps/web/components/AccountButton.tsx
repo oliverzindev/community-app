@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useAccount } from "./Account";
+import { useAccount, periodo } from "./Account";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
@@ -71,7 +71,7 @@ export function AccountButton() {
           <p className="truncate border-b border-line px-4 py-3 text-xs text-muted">{email}</p>
           {quota && !quota.is_admin && (
             <p className="border-b border-line px-4 py-2.5 text-xs text-muted">
-              Plano {quota.plan_name}: {quota.remaining} de {quota.limit} pesquisas este mês
+              Plano {quota.plan_name}: {quota.remaining} de {quota.limit} pesquisas {periodo(quota)}
             </p>
           )}
           {quota?.is_admin && (

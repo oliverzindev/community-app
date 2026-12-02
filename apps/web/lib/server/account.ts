@@ -9,6 +9,7 @@ export interface Quota {
   used: number;
   remaining: number;
   resets_at: string;
+  period?: "day" | "month";
   is_admin: boolean;
 }
 

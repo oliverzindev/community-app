@@ -83,6 +83,8 @@ export interface AccountQuota {
   used: number;
   remaining: number;
   resets_at: string;
+  /** "day" no plano Grátis (10 por dia), "month" no Pro (100 por mês) */
+  period?: "day" | "month";
   is_admin: boolean;
 }
 

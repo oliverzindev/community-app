@@ -37,7 +37,7 @@ export const useAccount = () => useContext(Ctx);
 
 /** Planos (o preço e os limites reais vivem na base de dados; isto é só a montra). */
 export const PLANS = [
-  { id: "free", name: "Grátis", price: "0 €", per: "", searches: 10, perks: ["10 pesquisas por mês", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
+  { id: "free", name: "Grátis", price: "0 €", per: "", searches: 10, perks: ["10 pesquisas por dia", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
   { id: "pro", name: "Pro", price: "19,90 €", per: "/mês", searches: 100, perks: ["100 pesquisas por mês", "Tudo do plano Grátis"] }
 ] as const;
 
@@ -82,10 +82,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 }
 
 const TITLES: Record<GateReason, { title: string; text: string }> = {
-  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por mês no plano Grátis." },
-  photo: { title: "Cria a tua conta para pesquisar por foto", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por mês no plano Grátis." },
+  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por dia no plano Grátis." },
+  photo: { title: "Cria a tua conta para pesquisar por foto", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por dia no plano Grátis." },
   product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
-  limit: { title: "Chegaste ao limite deste mês", text: "As tuas pesquisas voltam no dia 1. Ou passa para o Pro e fica com 100 por mês." }
+  limit: { title: "Chegaste ao limite de pesquisas", text: "No Grátis, as pesquisas voltam amanhã. Ou passa para o Pro e fica com 100 por mês." }
 };
 
 function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | null; user: AccountUser | null; quota: AccountQuota | null; onClose: () => void }) {
@@ -139,36 +139,11 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
               </button>
             </div>
 
-            <ul className="mt-5 grid gap-3 sm:grid-cols-2" aria-label="Planos">
-              {PLANS.map((p) => {
-                const current = quota?.plan === p.id;
-                return (
-                  <li key={p.id} className={`rounded-xl border p-4 ${p.id === "pro" ? "border-royal bg-royal/10" : "border-line bg-surface2/60"}`}>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-display text-base font-extrabold uppercase text-ink">{p.name}</span>
-                      {current && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-navy">O teu plano</span>}
-                    </div>
-                    <p className="mt-1">
-                      <span className="font-display text-2xl font-black text-ink">{p.price}</span>
-                      <span className="text-sm text-muted">{p.per}</span>
-                    </p>
-                    <ul className="mt-3 space-y-1.5 text-sm text-muted">
-                      {p.perks.map((k) => (
-                        <li key={k} className="flex gap-2">
-                          <span className="text-brand-300" aria-hidden>✓</span>
-                          {k}
-                        </li>
-                      ))}
-                    </ul>
-                    {p.id === "pro" && <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>}
-                  </li>
-                );
-              })}
-            </ul>
+            <PlanCards current={quota?.plan} className="mt-5" />
 
             {quota && reason === "limit" && (
               <p className="mt-4 text-sm text-muted">
-                Usaste {quota.used} de {quota.limit} pesquisas. Voltam a {new Date(quota.resets_at).toLocaleDateString("pt-PT", { day: "numeric", month: "long" })}.
+                Usaste {quota.used} de {quota.limit} pesquisas {periodo(quota)}. Voltam {quota.period === "day" ? "amanhã" : `a ${new Date(quota.resets_at).toLocaleDateString("pt-PT", { day: "numeric", month: "long" })}`}.
               </p>
             )}
 
@@ -195,14 +170,48 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
   );
 }
 
-/** "Restam 7 de 10 pesquisas este mês" (só com conta). */
+/** Cartões dos planos (janela de conta e página /planos). */
+export function PlanCards({ current, className = "", large = false }: { current?: string | null; className?: string; large?: boolean }) {
+  return (
+    <ul className={`grid gap-3 sm:grid-cols-2 ${large ? "sm:gap-5" : ""} ${className}`} aria-label="Planos">
+      {PLANS.map((p) => (
+        <li key={p.id} className={`rounded-xl border ${large ? "p-6" : "p-4"} ${p.id === "pro" ? "border-royal bg-royal/10" : "border-line bg-surface2/60"}`}>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className={`font-display font-extrabold uppercase text-ink ${large ? "text-xl" : "text-base"}`}>{p.name}</span>
+            {current === p.id && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-navy">O teu plano</span>}
+          </div>
+          <p className="mt-1">
+            <span className={`font-display font-black text-ink ${large ? "text-4xl" : "text-2xl"}`}>{p.price}</span>
+            <span className="text-sm text-muted">{p.per}</span>
+          </p>
+          <ul className="mt-3 space-y-1.5 text-sm text-muted">
+            {p.perks.map((k) => (
+              <li key={k} className="flex gap-2">
+                <span className="text-brand-300" aria-hidden>✓</span>
+                {k}
+              </li>
+            ))}
+          </ul>
+          {p.id === "pro" && <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "hoje" ou "este mês", conforme o plano. */
+export function periodo(q: { period?: string } | null) {
+  return q?.period === "day" ? "hoje" : "este mês";
+}
+
+/** "Restam 7 de 10 pesquisas hoje" (só com conta). */
 export function QuotaNote({ className = "" }: { className?: string }) {
   const { user, quota, gate } = useAccount();
   if (!user || !quota || quota.is_admin) return null;
   const low = quota.remaining <= 2;
   return (
     <p className={`text-xs ${low ? "text-amber-300" : "text-faint"} ${className}`}>
-      {quota.remaining > 0 ? `Restam ${quota.remaining} de ${quota.limit} pesquisas este mês (plano ${quota.plan_name}).` : "Usaste todas as pesquisas deste mês."}{" "}
+      {quota.remaining > 0 ? `Restam ${quota.remaining} de ${quota.limit} pesquisas ${periodo(quota)} (plano ${quota.plan_name}).` : `Usaste todas as pesquisas ${quota.period === "day" ? "de hoje" : "deste mês"}.`}{" "}
       {quota.plan === "free" && (
         <button type="button" onClick={() => gate("limit")} className="font-semibold text-brand-300 underline-offset-2 hover:underline">
           Ver planos

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BRAND } from "@community/shared";
 import { Logo } from "./Logo";
-import { IconHome, IconSearch, IconHeart, IconHistory, IconBook, IconDiscord, IconCart } from "./icons";
+import { IconHome, IconSearch, IconHeart, IconHistory, IconBook, IconDiscord, IconCart, IconPlans } from "./icons";
 import { AccountButton } from "./AccountButton";
 
 const NAV = [
@@ -13,6 +13,7 @@ const NAV = [
   { href: "/pesquisa", label: "Pesquisar", icon: IconSearch },
   { href: "/favoritos", label: "Favoritos", icon: IconHeart },
   { href: "/historico", label: "Histórico", icon: IconHistory },
+  { href: "/planos", label: "Planos", icon: IconPlans },
   { href: "/guias", label: "Guias", icon: IconBook },
   { href: "/suporte", label: "Suporte", icon: IconBook }
 ];

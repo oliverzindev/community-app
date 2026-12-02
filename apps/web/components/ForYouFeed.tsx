@@ -6,9 +6,13 @@ import { ProductCard } from "./ProductCard";
 import { useAccount } from "./Account";
 
 /** Termos para quem ainda não pesquisou nada (populares na comunidade). */
-export const POPULARES = ["iPhone", "Nintendo Switch", "AirPods", "ténis Nike", "casaco The North Face", "PlayStation 5"];
+export const POPULARES = [
+  "iPhone", "Nintendo Switch", "AirPods", "ténis Nike", "casaco The North Face", "PlayStation 5",
+  "MacBook", "Apple Watch", "ténis Adidas", "hoodie Stüssy", "relógio Casio", "mala Coach",
+  "câmara Fujifilm", "iPad", "ténis New Balance", "casaco Moncler", "óculos Ray-Ban", "Lego"
+];
 const MAX_TERMOS = 4; // termos misturados de cada vez
-const MAX_PAGINAS = 5; // páginas por termo carregadas ao descer
+const PAGINAS_POR_RONDA = 4; // páginas de cada termo antes de trocar para os termos seguintes
 
 /**
  * Escolhe os termos: as últimas pesquisas DA CONTA (vêm do servidor, por isso são as mesmas no
@@ -56,6 +60,9 @@ export function ForYouFeed({
   fallback: React.ReactNode;
 }) {
   const [termos, setTermos] = useState<string[] | null>(null);
+  // scroll infinito: quando os termos atuais se esgotam, passa para os seguintes desta fila
+  const fila = useRef<string[]>([]);
+  const ronda = useRef<{ termos: string[]; pagina: number }>({ termos: [], pagina: 0 });
   const [pessoal, setPessoal] = useState(false);
   const [lista, setLista] = useState<Product[]>([]);
   const [pagina, setPagina] = useState(0);
@@ -64,12 +71,14 @@ export function ForYouFeed({
   const [fim, setFim] = useState(false);
   const vistos = useRef(new Set<string>());
   const sentinel = useRef<HTMLDivElement>(null);
-  const caixa = useRef<HTMLDivElement>(null); // no PC, os produtos rolam dentro desta caixa (como na pesquisa)
 
   const { ready, user, recent } = useAccount();
   useEffect(() => {
     if (!ready || termos) return; // espera por saber se há conta; escolhe uma vez
     const t = escolherTermos(user ? recent : null);
+    const vistosT = new Set(t.termos.map((x) => x.toLowerCase()));
+    fila.current = POPULARES.filter((p) => !vistosT.has(p.toLowerCase()));
+    ronda.current = { termos: t.termos, pagina: 0 };
     setTermos(t.termos);
     setPessoal(t.pessoal);
   }, [ready, user, recent, termos]);
@@ -79,16 +88,26 @@ export function ForYouFeed({
       if (!termos || aCarregar) return;
       setACarregar(true);
       try {
-        const res = await Promise.all(termos.map((q) => getFeed(q, n)));
-        const ok = res.filter((r) => r.ok && r.items);
-        if (n === 1 && ok.length === 0) setFalhou(true);
-        const novos = intercalar(
-          ok.map((r) => (r.items || []).map((it) => ({ ...it, marketplace: "xianyu" as const }))),
-          vistos.current
-        );
+        let novos: Product[] = [];
+        // tenta a ronda atual; se já não der nada novo, passa para os termos seguintes da fila
+        for (let tentativa = 0; tentativa < 3 && novos.length === 0; tentativa++) {
+          const r = ronda.current;
+          if (r.pagina >= PAGINAS_POR_RONDA) {
+            if (fila.current.length === 0) break;
+            ronda.current = { termos: fila.current.splice(0, MAX_TERMOS), pagina: 0 };
+            continue;
+          }
+          const pg = r.pagina + 1;
+          const res = await Promise.all(r.termos.map((q) => getFeed(q, pg)));
+          const ok = res.filter((x) => x.ok && x.items);
+          if (n === 1 && pg === 1 && ok.length === 0) setFalhou(true);
+          novos = intercalar(ok.map((x) => (x.items || []).map((it) => ({ ...it, marketplace: "xianyu" as const }))), vistos.current);
+          // página sem nada novo: esgota esta ronda
+          ronda.current = { termos: r.termos, pagina: novos.length === 0 ? PAGINAS_POR_RONDA : pg };
+        }
         setLista((prev) => [...prev, ...novos]);
         setPagina(n);
-        if (novos.length === 0 || n >= MAX_PAGINAS) setFim(true);
+        if (novos.length === 0) setFim(true);
       } finally {
         setACarregar(false);
       }
@@ -106,9 +125,7 @@ export function ForYouFeed({
   useEffect(() => {
     const el = sentinel.current;
     if (!el || fim || aCarregar || pagina === 0 || typeof IntersectionObserver === "undefined") return;
-    const box = caixa.current;
-    const root = box && getComputedStyle(box).overflowY === "auto" ? box : null;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && carregarRef.current(pagina + 1), { root, rootMargin: "0px 0px 300px 0px" });
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && carregarRef.current(pagina + 1), { rootMargin: "0px 0px 600px 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, [fim, aCarregar, pagina, lista.length]);
@@ -118,7 +135,7 @@ export function ForYouFeed({
   if (falhou) return <>{fallback}</>;
 
   return (
-    <section aria-labelledby="para-ti" className="lg:flex lg:min-h-0 lg:flex-[1_1_0px] lg:flex-col">
+    <section aria-labelledby="para-ti">
       <div className="mb-3">
         <h2 id="para-ti" className="font-display text-lg font-extrabold uppercase text-ink">
           {pessoal ? "Para ti" : "Populares no Xianyu"}
@@ -140,7 +157,8 @@ export function ForYouFeed({
         )}
       </div>
 
-      <div ref={caixa} className="results-scroll lg:h-0 lg:flex-[1_1_0px] lg:overflow-y-auto lg:px-1 lg:pb-2 lg:pt-1">
+      {/* a lista cresce com a página (scroll infinito como no Xianyu), sem caixa própria */}
+      <div>
       {lista.length === 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-hidden>
           {Array.from({ length: 10 }).map((_, i) => (
@@ -161,7 +179,7 @@ export function ForYouFeed({
         </>
       )}
       <div ref={sentinel} className="flex h-14 items-center justify-center text-xs text-faint">
-        {aCarregar && pagina > 0 ? "A carregar mais produtos…" : fim && lista.length > 0 ? "Pesquisa para ver mais." : ""}
+        {aCarregar && pagina > 0 ? "A carregar mais produtos…" : fim && lista.length > 0 ? "Chegaste ao fim. Pesquisa para ver mais." : ""}
       </div>
       </div>
     </section>

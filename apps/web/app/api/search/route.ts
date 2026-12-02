@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     const r = data as { ok: boolean; reason?: string; log_id?: number } | null;
     if (r && !r.ok) {
       const quota = await getQuota(supabase);
-      return NextResponse.json({ ok: false, code: "LIMIT", error: "Chegaste ao limite de pesquisas deste mês.", quota } as SearchResponse, { status: 402 });
+      return NextResponse.json({ ok: false, code: "LIMIT", error: quota?.period === "day" ? "Chegaste ao limite de pesquisas de hoje." : "Chegaste ao limite de pesquisas deste mês.", quota } as SearchResponse, { status: 402 });
     }
     logId = r?.log_id ?? null;
   } else {

@@ -146,7 +146,7 @@ export function AdminDashboard({ email }: { email: string }) {
         <Tile label="Plano Pro" value={fmtInt(t.pro)} sub={`${fmtEur(t.pro * 19.9)}/mês`} />
         <Tile label="Pesquisas hoje" value={fmtInt(t.searches_today)} />
         <Tile label="Pesquisas este mês" value={fmtInt(t.searches_month)} sub={`${t.photo_month} por foto`} />
-        <Tile label="Gasto da API este mês" value={eur(t.cost_month_cny)} sub={`${fmtCny(t.cost_month_cny)} · ${fmtInt(t.requests_month)} pedidos`} />
+        <Tile label="Gasto da API este mês" value={eur(t.cost_month_cny)} sub={`${fmtCny(t.cost_month_cny)} · ${fmtInt(t.requests_month)} pesquisas`} />
         <Tile label="Tempo médio" value={`${(t.avg_ms_month / 1000).toFixed(1).replace(".", ",")} s`} sub="por pesquisa" />
         <Tile label="Sem resultados" value={fmtInt(t.empty_month)} sub="pesquisas este mês" />
       </section>
