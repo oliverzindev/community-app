@@ -14,6 +14,8 @@ interface Line {
   impostosLabel: string;
   impostosChegadaEur: number;
   totalEur: number;
+  cobradoG: number;
+  volumetricoG: number | null;
 }
 interface Result {
   analysis: { risco: Risco; resumo: string; estado: string; alertas: string[]; positivos: string[]; pesoG: number; tipo: string } | null;
@@ -21,10 +23,13 @@ interface Result {
     itemEur: number;
     chinaPostEur: number;
     pesoG: number;
+    dimCm: { c: number; l: number; a: number } | null;
     lines: Line[];
   } | null;
 }
 
+const kg = (g: number) => `${(g / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 1 })} kg`;
+const volMax = (lines: { volumetricoG: number | null }[]) => Math.max(0, ...lines.map((l) => l.volumetricoG || 0));
 const eur = (n: number) => n.toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
 const RISCO: Record<Risco, { label: string; cls: string; dot: string }> = {
   baixo: { label: "Risco baixo", cls: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300", dot: "bg-emerald-400" },
@@ -121,9 +126,23 @@ function AiResult({ data }: { data: Result }) {
           </p>
           <p className="text-xs text-muted">
             Produto {eur(c.itemEur)}
-            {c.chinaPostEur > 0 ? ` + portes na China ${eur(c.chinaPostEur)}` : ""} + frete, para{" "}
-            {(c.pesoG / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 1 })} kg (peso estimado com embalagem)
+            {c.chinaPostEur > 0 ? ` + portes na China ${eur(c.chinaPostEur)}` : ""} + frete
           </p>
+
+          {/* pacote estimado pela IA (é com isto que a HipoBuy calcula o frete) */}
+          <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+            <PackageIcon />
+            <div className="min-w-0 text-sm">
+              <p className="text-xs font-semibold text-brand-300">Pacote estimado</p>
+              <p className="font-semibold text-ink">
+                {c.dimCm ? `${c.dimCm.c} × ${c.dimCm.l} × ${c.dimCm.a} cm` : "Medidas não estimadas"}
+                <span className="text-muted"> · {kg(c.pesoG)} real</span>
+              </p>
+              {volMax(c.lines) > c.pesoG && (
+                <p className="text-[11px] text-muted">Peso volumétrico até {kg(volMax(c.lines))}: as transportadoras cobram o maior dos dois.</p>
+              )}
+            </div>
+          </div>
 
           <p className="mt-3 text-xs font-semibold text-brand-300">Frete HipoBuy · DHL e DPD</p>
           <ul className="mt-1.5 space-y-1.5">
@@ -138,6 +157,7 @@ function AiResult({ data }: { data: Result }) {
                     <p className="mt-0.5 text-[11px] text-muted">
                       {l.via} · {l.days} · {l.impostosLabel}
                       {l.impostosChegadaEur > 0 ? ` (+${eur(l.impostosChegadaEur)})` : ""}
+                      {l.cobradoG > c.pesoG + 50 ? ` · cobra ${kg(l.cobradoG)}` : ""}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
@@ -152,7 +172,7 @@ function AiResult({ data }: { data: Result }) {
             ))}
           </ul>
           <p className="mt-1.5 text-[11px] leading-4 text-faint">
-            Preços diretos da calculadora da HipoBuy, com o desconto em vigor. O valor final depende da pesagem no armazém. Não inclui a taxa de serviço da HipoBuy.
+            Preços diretos da calculadora da HipoBuy, com o desconto em vigor, para o pacote estimado acima. O valor final depende da pesagem e das medidas reais no armazém. Não inclui a taxa de serviço da HipoBuy.
           </p>
         </div>
       )}
@@ -184,5 +204,14 @@ function AiResult({ data }: { data: Result }) {
         </div>
       )}
     </div>
+  );
+}
+
+function PackageIcon() {
+  return (
+    <svg aria-hidden width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-brand-300">
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+      <path d="m3 8 9 5 9-5M12 13v8M7.5 5.5l9 5" />
+    </svg>
   );
 }

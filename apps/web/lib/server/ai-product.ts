@@ -20,8 +20,12 @@ export interface AiAnalysis {
   alertas: string[];
   positivos: string[];
   pesoG: number;
+  /** medidas estimadas da embalagem para envio (cm) */
+  dimCm: Dim | null;
   tipo: TipoAduaneiro;
 }
+
+export interface Dim { c: number; l: number; a: number }
 
 export interface FreightLine {
   name: string;
@@ -36,6 +40,10 @@ export interface FreightLine {
   /** "Tax free" / "Prepaid Duty" → impostos já incluídos; "Duties Payable" → pagos à chegada */
   impostos: "incluidos" | "destinatario";
   impostosLabel: string;
+  /** peso que a linha cobra (g): o maior entre o real, o volumétrico e o mínimo da linha */
+  cobradoG: number;
+  /** peso volumétrico (g) segundo o coeficiente desta linha, se houver medidas */
+  volumetricoG: number | null;
 }
 
 export interface CostLine extends FreightLine {
@@ -48,6 +56,7 @@ export interface FinalCost {
   itemEur: number;
   chinaPostEur: number;
   pesoG: number;
+  dimCm: Dim | null;
   /** linhas DHL e DPD da HipoBuy para Portugal, da mais barata (total) para a mais cara */
   lines: CostLine[];
 }
@@ -65,17 +74,19 @@ const ceil2 = (n: number) => Math.ceil(n * 100 - 1e-9) / 100;
 
 /* ---------------- frete HipoBuy ---------------- */
 
-const freightCache = new Map<number, { at: number; lines: FreightLine[] }>();
+const freightCache = new Map<string, { at: number; lines: FreightLine[] }>();
 
 /** Linhas de envio da HipoBuy para Portugal para este peso (g), já com o desconto em vigor. */
-export async function hipobuyFreight(weightG: number): Promise<FreightLine[]> {
+export async function hipobuyFreight(weightG: number, dim?: Dim | null): Promise<FreightLine[]> {
   const w = Math.max(100, Math.ceil(weightG / 100) * 100);
-  const hit = freightCache.get(w);
+  const d = dim ? { length: String(Math.ceil(dim.c)), width: String(Math.ceil(dim.l)), high: String(Math.ceil(dim.a)) } : { length: "", width: "", high: "" };
+  const ck = `${w}|${d.length}x${d.width}x${d.high}`;
+  const hit = freightCache.get(ck);
   if (hit && Date.now() - hit.at < 3600_000) return hit.lines;
   const res = await fetch("https://hipobuy.com/clientapi/logistics/estimate/international2", {
     method: "POST",
     headers: { "content-type": "application/json", "hipobuy-client-type": "WEB", environment: "WEB_H5", lang: "pt_PT", currency: "EUR" },
-    body: JSON.stringify({ categoryList: [], country: "PT", high: "", length: "", weight: w, width: "" }),
+    body: JSON.stringify({ categoryList: [], country: "PT", ...d, weight: w }),
     signal: AbortSignal.timeout(9000)
   });
   if (!res.ok) throw new Error(`hipobuy ${res.status}`);
@@ -101,11 +112,13 @@ export async function hipobuyFreight(weightG: number): Promise<FreightLine[]> {
         originalEur: Number.isFinite(original) && original > price + 0.009 ? round2(original) : null,
         // 2 = Tax free, 6 = Prepaid Duty (impostos pagos pela linha); 5 = pagos pelo destinatário
         impostos: tariff === "5" ? "destinatario" : "incluidos",
-        impostosLabel: tariff === "6" ? "Impostos pré-pagos" : tariff === "5" ? "Impostos pagos à chegada" : "Isento de impostos"
+        impostosLabel: tariff === "6" ? "Impostos pré-pagos" : tariff === "5" ? "Impostos pagos à chegada" : "Isento de impostos",
+        cobradoG: Number(x.calcWeight) > 0 ? Number(x.calcWeight) : w,
+        volumetricoG: Number(x.volumeWeight) > 0 ? Number(x.volumeWeight) : null
       };
     })
     .filter((l: FreightLine | null): l is FreightLine => !!l && Number.isFinite(l.shipEur) && l.shipEur > 0);
-  freightCache.set(w, { at: Date.now(), lines });
+  freightCache.set(ck, { at: Date.now(), lines });
   return lines;
 }
 
@@ -122,7 +135,7 @@ const DIREITOS: Record<TipoAduaneiro, number> = {
   outro: 0.04
 };
 
-export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, tipo: TipoAduaneiro, lines: FreightLine[]): FinalCost {
+export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, tipo: TipoAduaneiro, lines: FreightLine[], dimCm: Dim | null = null): FinalCost {
   const base = itemEur + chinaPostEur;
   const out: CostLine[] = lines.map((l) => {
     let chegada = 0;
@@ -134,14 +147,14 @@ export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, 
     return { ...l, impostosChegadaEur: round2(chegada), totalEur: round2(base + l.shipEur + chegada) };
   });
   out.sort((a, b) => a.totalEur - b.totalEur);
-  return { itemEur: round2(itemEur), chinaPostEur: round2(chinaPostEur), pesoG, lines: out };
+  return { itemEur: round2(itemEur), chinaPostEur: round2(chinaPostEur), pesoG, dimCm, lines: out };
 }
 
 /* ---------------- análise com Gemini ---------------- */
 
 const PROMPT = `És um especialista em compras no Xianyu (闲鱼, mercado chinês de segunda mão) a ajudar um comprador em Portugal.
 Analisa o anúncio abaixo e responde SÓ com JSON:
-{"risco":"baixo"|"medio"|"alto","resumo":"...","estado":"...","alertas":["..."],"positivos":["..."],"peso_g":number,"tipo":"eletronica"|"roupa"|"calcado"|"mala"|"brinquedo"|"cosmetica"|"outro"}
+{"risco":"baixo"|"medio"|"alto","resumo":"...","estado":"...","alertas":["..."],"positivos":["..."],"peso_g":number,"dim_cm":[comprimento,largura,altura],"tipo":"eletronica"|"roupa"|"calcado"|"mala"|"brinquedo"|"cosmetica"|"outro"}
 Regras:
 - Português de Portugal, frases curtas e concretas. resumo: máx. 2 frases. estado: o estado real do produto segundo a descrição (ex.: "Usado, ecrã com risco ligeiro, bateria 86%").
 - alertas (0 a 4): sinais de risco REAIS no anúncio, por exemplo: réplica/imitação (高仿, 复刻, A货, 1:1, 原单, 莆田), "sem devoluções" (不退不换), defeitos, peças trocadas, bloqueio de conta/iCloud, preço muito abaixo do normal, descrição vaga, conta recente ou pouco crédito, poucas vendas, resposta lenta.
@@ -149,6 +162,7 @@ Regras:
 - Não inventes nada que não esteja no anúncio. Se não houver dados, diz isso.
 - risco: "alto" se houver sinais de réplica, bloqueio ou burla; "medio" com dúvidas importantes; "baixo" se o anúncio e o vendedor forem consistentes.
 - peso_g: peso estimado do produto JÁ EMBALADO para envio internacional, em gramas (ex.: telemóvel com caixa ~500, ténis com caixa ~1500, casaco ~1000, consola ~2500).
+- dim_cm: medidas da caixa de envio em cm (comprimento, largura, altura), com a embalagem que a HipoBuy usaria (ex.: telemóvel com caixa ~20×12×8, ténis com caixa ~35×24×13, casaco dobrado em saco ~35×30×8, consola ~45×35×15). Se o anúncio disser que é sem caixa, usa uma embalagem justa.
 - tipo: categoria para alfândega.`;
 
 function anuncioTexto(item: ProductDetail, itemEur: number | null): string {
@@ -197,6 +211,8 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
       const o = JSON.parse(txt);
       const risco: Risco = ["baixo", "medio", "alto"].includes(o?.risco) ? o.risco : "medio";
       const peso = Math.round(Number(o?.peso_g));
+      const dd = Array.isArray(o?.dim_cm) ? o.dim_cm.map(Number) : [];
+      const dimOk = dd.length === 3 && dd.every((n: number) => Number.isFinite(n) && n >= 1 && n <= 200);
       return {
         risco,
         resumo: String(o?.resumo || "").trim().slice(0, 400),
@@ -204,6 +220,7 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
         alertas: strList(o?.alertas),
         positivos: strList(o?.positivos),
         pesoG: Number.isFinite(peso) && peso > 50 && peso < 30000 ? peso : 1000,
+        dimCm: dimOk ? { c: Math.ceil(dd[0]), l: Math.ceil(dd[1]), a: Math.ceil(dd[2]) } : null,
         tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro"
       };
     } catch {
@@ -225,8 +242,9 @@ export async function aiForProduct(item: ProductDetail): Promise<AiProductResult
   if (itemEur != null) {
     const pesoG = analysis?.pesoG ?? 1000;
     try {
-      const lines = await hipobuyFreight(pesoG);
-      cost = finalCost(itemEur, chinaPostEur, pesoG, analysis?.tipo ?? "outro", lines);
+      const dim = analysis?.dimCm ?? null;
+      const lines = await hipobuyFreight(pesoG, dim);
+      cost = finalCost(itemEur, chinaPostEur, pesoG, analysis?.tipo ?? "outro", lines, dim);
     } catch (e) {
       console.error("[ia] frete HipoBuy", (e as Error).message);
     }
