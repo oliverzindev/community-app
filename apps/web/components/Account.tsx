@@ -37,7 +37,7 @@ export const useAccount = () => useContext(Ctx);
 
 /** Planos (o preço e os limites reais vivem na base de dados; isto é só a montra). */
 export const PLANS = [
-  { id: "free", name: "Grátis", price: "0 €", per: "", searches: 10, perks: ["10 pesquisas por dia", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
+  { id: "free", name: "Grátis", price: "0 €", per: "", searches: 3, perks: ["3 pesquisas por dia", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
   { id: "pro", name: "Pro", price: "19,90 €", per: "/mês", searches: 100, perks: ["100 pesquisas por mês", "Tudo do plano Grátis"] }
 ] as const;
 
@@ -82,8 +82,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 }
 
 const TITLES: Record<GateReason, { title: string; text: string }> = {
-  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por dia no plano Grátis." },
-  photo: { title: "Cria a tua conta para pesquisar por foto", text: "É grátis e leva 1 minuto. Tens 10 pesquisas por dia no plano Grátis." },
+  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 3 pesquisas por dia no plano Grátis." },
+  photo: { title: "Cria a tua conta para pesquisar por foto", text: "É grátis e leva 1 minuto. Tens 3 pesquisas por dia no plano Grátis." },
   product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
   limit: { title: "Chegaste ao limite de pesquisas", text: "No Grátis, as pesquisas voltam amanhã. Ou passa para o Pro e fica com 100 por mês." }
 };
@@ -204,7 +204,7 @@ export function periodo(q: { period?: string } | null) {
   return q?.period === "day" ? "hoje" : "este mês";
 }
 
-/** "Restam 7 de 10 pesquisas hoje" (só com conta). */
+/** "Restam 2 de 3 pesquisas hoje" (só com conta). */
 export function QuotaNote({ className = "" }: { className?: string }) {
   const { user, quota, gate } = useAccount();
   if (!user || !quota || quota.is_admin) return null;

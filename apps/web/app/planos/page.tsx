@@ -5,7 +5,7 @@ import { PlansView } from "@/components/PlansView";
 
 export const metadata: Metadata = {
   title: "Planos",
-  description: "Grátis com 10 pesquisas por dia, ou Pro com 100 pesquisas por mês por 19,90 €."
+  description: "Grátis com 3 pesquisas por dia, ou Pro com 100 pesquisas por mês por 19,90 €."
 };
 
 export default function PlanosPage() {
