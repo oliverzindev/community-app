@@ -1,8 +1,10 @@
 /*
- * Tradução no servidor. DeepL se houver DEEPL_KEY (melhor PT-PT); senão MyMemory (grátis).
+ * Tradução no servidor: DeepL (se houver DEEPL_KEY) → Gemini (GEMINI_API_KEY, a da pesquisa por foto)
+ * → MyMemory (grátis, quota diária pequena; só como último recurso).
  * Cache em memória por instância. Nunca expõe chaves ao browser.
  */
 import "server-only";
+import { geminiTranslate } from "@/lib/server/gemini-translate";
 
 const cache = new Map<string, string>();
 const CJK = /[㐀-鿿]/;
@@ -48,9 +50,10 @@ async function translateBatch(texts: string[], dir: "pt-zh" | "zh-pt"): Promise<
       /* cai para o MyMemory */
     }
   }
-  // MyMemory: sequencial com limite para não exceder a quota
-  // MyMemory: paralelo com limite de concorrência (muito mais rápido que sequencial,
-  // sem disparar o limite de quota). ~6 pedidos ao mesmo tempo.
+  // Gemini: um só pedido para a lista toda
+  const g = await geminiTranslate(texts, dir);
+  if (g && g.some(Boolean)) return g;
+  // MyMemory: paralelo com limite de concorrência (~6 pedidos ao mesmo tempo)
   const out: (string | null)[] = new Array(texts.length);
   const CONCURRENCY = 6;
   let next = 0;
@@ -72,7 +75,8 @@ export async function queryToChinese(q: string): Promise<string> {
   if (cache.has(ck)) return cache.get(ck)!;
   const [r] = await translateBatch([text], "pt-zh");
   const zh = (r || text).trim().replace(/[。.]$/, "");
-  cache.set(ck, zh);
+  // só guarda traduções a sério: uma falha não pode ficar presa na cache
+  if (r && zh.toLowerCase() !== text.toLowerCase()) cache.set(ck, zh);
   return zh;
 }
 

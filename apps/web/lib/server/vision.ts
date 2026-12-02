@@ -50,7 +50,7 @@ function versionOf(name: string): number {
   return m ? parseFloat(m[1]) : 0;
 }
 
-async function availableModels(key: string): Promise<string[]> {
+export async function availableModels(key: string): Promise<string[]> {
   if (modelCache && Date.now() - modelCache.at < 6 * 3600_000) return modelCache.models;
   let found: string[] = [];
   try {

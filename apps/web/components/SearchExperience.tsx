@@ -210,6 +210,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     return () => io.disconnect();
   }, [more, loading, hasItems, loadingMore, raw?.length, page]);
 
+  // Se os filtros escondem tudo o que já veio (ex.: "Vendedor confiável" numa página sem nenhum),
+  // continua a ir buscar páginas sozinho até encontrar algum ou chegar ao limite de 20.
+  const autoBuscando = !loading && !!raw?.length && !!items && items.length === 0 && more && page < 20;
+  useEffect(() => {
+    if (autoBuscando && !loadingMore) loadMoreRef.current();
+  }, [autoBuscando, loadingMore, raw?.length]);
+
   // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
   // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
   function afterSearchStarted(photoInfo?: { preview: string; label?: string; queryZh?: string }) {
@@ -377,11 +384,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             )}
             {!loading && !error && items && items.length === 0 && (
               <div className="card p-10 text-center text-muted">
-                <p className="text-ink">{raw && raw.length ? "Nenhum resultado com estes filtros." : "Sem resultados."}</p>
+                <p className="text-ink">{autoBuscando ? "Ainda nada com estes filtros." : raw && raw.length ? "Nenhum resultado com estes filtros." : "Sem resultados."}</p>
                 <p className="mt-1 text-sm text-faint">
-                  {raw && raw.length
-                    ? `Nenhum dos ${raw.length} produtos carregados corresponde. Carrega mais ou ajusta o preço e o estado.`
-                    : "Experimenta outros termos."}
+                  {autoBuscando
+                    ? `A procurar mais produtos que passem os filtros… (${raw?.length} vistos)`
+                    : raw && raw.length
+                      ? `Nenhum dos ${raw.length} produtos carregados corresponde. Ajusta os filtros ou experimenta outros termos.`
+                      : "Experimenta outros termos."}
                 </p>
                 {raw && raw.length > 0 && more && (
                   <button onClick={loadMore} disabled={loadingMore} className="btn btn-ghost mt-5 px-6 py-2.5 text-sm">
