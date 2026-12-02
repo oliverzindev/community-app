@@ -87,7 +87,7 @@ $$;
 
 -- quanto falta este mês (o mês recomeça no dia 1, hora de Lisboa)
 create or replace function public.search_quota() returns json
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 declare
   uid uuid := auth.uid();
   p record;
