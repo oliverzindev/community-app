@@ -5,9 +5,34 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion, useAnimationControls, useReducedMotion } from "framer-motion";
 import { createClient } from "@/lib/supabase/client";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/config";
 import { Logo } from "./Logo";
 
 type Mode = "login" | "registo";
+
+const SOCIAL = [
+  {
+    id: "google",
+    label: "Google",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.6 3.8-5.4 3.8-3.3 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.4 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"/></svg>
+    )
+  },
+  {
+    id: "facebook",
+    label: "Facebook",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>
+    )
+  },
+  {
+    id: "discord",
+    label: "Discord",
+    icon: (
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#5865F2" d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.4 18.4 0 0 0-5.5 0L8.6 3a19.7 19.7 0 0 0-4.9 1.4C.5 8.9-.3 13.3.1 17.7a19.9 19.9 0 0 0 6 3l1.3-2a12.9 12.9 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.1-.8-9.5-3.6-13.6zM8.5 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4zm7 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4z"/></svg>
+    )
+  }
+] as const;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function AuthView({ mode }: { mode: Mode }) {
@@ -24,6 +49,24 @@ export function AuthView({ mode }: { mode: Mode }) {
   const [done, setDone] = useState<string | null>(null);
 
   const isLogin = mode === "login";
+  // Entrar com Google / Facebook / Discord: os botões só aparecem para os fornecedores ligados no Supabase
+  const [providers, setProviders] = useState<string[]>([]);
+  useEffect(() => {
+    fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } })
+      .then((r) => r.json())
+      .then((j) => setProviders(SOCIAL.map((p) => p.id).filter((id) => j?.external?.[id])))
+      .catch(() => setProviders([]));
+  }, []);
+  async function social(id: (typeof SOCIAL)[number]["id"]) {
+    if (!supabase) return;
+    setError(null);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: id,
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` }
+    });
+    if (error) falhar("Não foi possível abrir o login. Tenta de novo.");
+  }
+
   // para onde voltar depois de entrar (?next=, só caminhos deste site)
   const [next, setNext] = useState("/");
   useEffect(() => {
@@ -151,7 +194,21 @@ export function AuthView({ mode }: { mode: Mode }) {
                 {done}
               </motion.div>
             ) : (
-              <form onSubmit={onSubmit} noValidate className="mt-7 space-y-4">
+              <>
+              {providers.length > 0 && (
+                <div className="mt-7 space-y-2">
+                  {SOCIAL.filter((p) => providers.includes(p.id)).map((p) => (
+                    <button key={p.id} type="button" onClick={() => social(p.id)} className="btn btn-ghost w-full py-3">
+                      <span aria-hidden className="grid h-5 w-5 place-items-center">{p.icon}</span>
+                      Continuar com {p.label}
+                    </button>
+                  ))}
+                  <p className="flex items-center gap-3 pt-2 text-xs text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+                    ou com email
+                  </p>
+                </div>
+              )}
+              <form onSubmit={onSubmit} noValidate className={`${providers.length > 0 ? "mt-4" : "mt-7"} space-y-4`}>
                 <motion.label variants={item} className="block">
                   <span className="text-xs font-medium text-muted">Email</span>
                   <input
@@ -206,6 +263,7 @@ export function AuthView({ mode }: { mode: Mode }) {
                   </motion.button>
                 </motion.div>
               </form>
+              </>
             )}
 
             <motion.p variants={item} className="mt-6 text-sm text-muted">

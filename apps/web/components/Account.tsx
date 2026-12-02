@@ -16,6 +16,8 @@ interface AccountCtx {
   ready: boolean;
   user: AccountUser | null;
   quota: AccountQuota | null;
+  /** Últimas pesquisas desta conta (vêm do servidor; iguais em todos os dispositivos). */
+  recent: string[];
   refresh: () => Promise<void>;
   setQuota: (q: AccountQuota | null) => void;
   /** Abre a janela de conta/planos. */
@@ -26,6 +28,7 @@ const Ctx = createContext<AccountCtx>({
   ready: false,
   user: null,
   quota: null,
+  recent: [],
   refresh: async () => {},
   setQuota: () => {},
   gate: () => {}
@@ -42,6 +45,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<AccountUser | null>(null);
   const [quota, setQuota] = useState<AccountQuota | null>(null);
+  const [recent, setRecent] = useState<string[]>([]);
   const [reason, setReason] = useState<GateReason | null>(null);
 
   const refresh = useCallback(async () => {
@@ -50,6 +54,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       const j = await r.json();
       setUser(j.user ?? null);
       setQuota(j.quota ?? null);
+      setRecent(Array.isArray(j.recent) ? j.recent : []);
     } catch {
       /* sem rede: mantém o que havia */
     } finally {
@@ -69,7 +74,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const gate = useCallback((r: GateReason) => setReason(r), []);
 
   return (
-    <Ctx.Provider value={{ ready, user, quota, refresh, setQuota, gate }}>
+    <Ctx.Provider value={{ ready, user, quota, recent, refresh, setQuota, gate }}>
       {children}
       <AccountGate reason={reason} user={user} quota={quota} onClose={() => setReason(null)} />
     </Ctx.Provider>

@@ -33,3 +33,28 @@ export async function getQuota(supabase: SupabaseClient): Promise<Quota | null> 
   }
   return (data as Quota) ?? null;
 }
+
+/**
+ * Últimas pesquisas desta conta (termos diferentes, mais recentes primeiro), para o feed "Para ti".
+ * Lê só as linhas da própria pessoa (RLS); fica igual em qualquer dispositivo onde entre.
+ */
+export async function recentSearches(supabase: SupabaseClient, max = 4): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("search_log")
+    .select("q")
+    .eq("counted", true)
+    .eq("marketplace", "xianyu")
+    .order("created_at", { ascending: false })
+    .limit(40);
+  if (error || !data) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const row of data as { q: string }[]) {
+    const k = row.q.trim().toLowerCase();
+    if (k.length < 2 || seen.has(k)) continue;
+    seen.add(k);
+    out.push(row.q.trim());
+    if (out.length >= max) break;
+  }
+  return out;
+}

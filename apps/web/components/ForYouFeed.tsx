@@ -2,26 +2,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@community/shared";
 import { getFeed } from "@/lib/api";
-import { getHistory } from "@/lib/history";
 import { ProductCard } from "./ProductCard";
+import { useAccount } from "./Account";
 
 /** Termos para quem ainda não pesquisou nada (populares na comunidade). */
 export const POPULARES = ["iPhone", "Nintendo Switch", "AirPods", "ténis Nike", "casaco The North Face", "PlayStation 5"];
 const MAX_TERMOS = 4; // termos misturados de cada vez
 const MAX_PAGINAS = 5; // páginas por termo carregadas ao descer
 
-/** Escolhe os termos: as últimas pesquisas do Xianyu desta pessoa; completa com populares. */
-function escolherTermos(): { termos: string[]; pessoal: boolean } {
-  const vistos = new Set<string>();
-  const meus: string[] = [];
-  for (const h of getHistory()) {
-    const k = h.q.trim().toLowerCase();
-    if (h.marketplace !== "xianyu" || k.length < 2 || vistos.has(k)) continue;
-    vistos.add(k);
-    meus.push(h.q.trim());
-    if (meus.length >= MAX_TERMOS) break;
-  }
+/**
+ * Escolhe os termos: as últimas pesquisas DA CONTA (vêm do servidor, por isso são as mesmas no
+ * telemóvel e no PC); completa com populares. Sem conta, mostra só os populares.
+ */
+function escolherTermos(daConta: string[] | null): { termos: string[]; pessoal: boolean } {
+  const meus = (daConta || []).slice(0, MAX_TERMOS);
   if (meus.length === 0) return { termos: POPULARES.slice(0, MAX_TERMOS), pessoal: false };
+  const vistos = new Set(meus.map((t) => t.toLowerCase()));
   // com 1–3 pesquisas, junta populares para a lista não ficar curta nem repetitiva
   const extra = POPULARES.filter((p) => !vistos.has(p.toLowerCase())).slice(0, Math.max(0, 3 - meus.length));
   return { termos: [...meus, ...extra], pessoal: true };
@@ -70,11 +66,13 @@ export function ForYouFeed({
   const sentinel = useRef<HTMLDivElement>(null);
   const caixa = useRef<HTMLDivElement>(null); // no PC, os produtos rolam dentro desta caixa (como na pesquisa)
 
+  const { ready, user, recent } = useAccount();
   useEffect(() => {
-    const t = escolherTermos();
+    if (!ready || termos) return; // espera por saber se há conta; escolhe uma vez
+    const t = escolherTermos(user ? recent : null);
     setTermos(t.termos);
     setPessoal(t.pessoal);
-  }, []);
+  }, [ready, user, recent, termos]);
 
   const carregar = useCallback(
     async (n: number) => {
