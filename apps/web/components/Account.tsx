@@ -38,7 +38,7 @@ export const useAccount = () => useContext(Ctx);
 /** Planos (o preço e os limites reais vivem na base de dados; isto é só a montra). */
 export const PLANS = [
   { id: "free", name: "Grátis", price: "0 €", per: "", searches: 3, perks: ["3 pesquisas por dia", "Pesquisa por foto", "Detalhes e preço em euros", "Favoritos e histórico"] },
-  { id: "pro", name: "Pro", price: "19,90 €", per: "/mês", searches: 100, perks: ["100 pesquisas por mês", "Tudo do plano Grátis"] }
+  { id: "pro", name: "Pro", price: "19,90 €", oldPrice: "24,90 €", per: "/mês", searches: 100, perks: ["100 pesquisas por mês", "Tudo do plano Grátis"] }
 ] as const;
 
 export function AccountProvider({ children }: { children: ReactNode }) {
@@ -170,32 +170,109 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
   );
 }
 
-/** Cartões dos planos (janela de conta e página /planos). */
+/** Cartões dos planos (janela de conta e página /planos). O Pro tem brilho animado e preço de lançamento. */
 export function PlanCards({ current, className = "", large = false }: { current?: string | null; className?: string; large?: boolean }) {
   return (
     <ul className={`grid gap-3 sm:grid-cols-2 ${large ? "sm:gap-5" : ""} ${className}`} aria-label="Planos">
-      {PLANS.map((p) => (
-        <li key={p.id} className={`rounded-xl border ${large ? "p-6" : "p-4"} ${p.id === "pro" ? "border-royal bg-royal/10" : "border-line bg-surface2/60"}`}>
-          <div className="flex items-baseline justify-between gap-2">
-            <span className={`font-display font-extrabold uppercase text-ink ${large ? "text-xl" : "text-base"}`}>{p.name}</span>
-            {current === p.id && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-navy">O teu plano</span>}
-          </div>
-          <p className="mt-1">
-            <span className={`font-display font-black text-ink ${large ? "text-4xl" : "text-2xl"}`}>{p.price}</span>
-            <span className="text-sm text-muted">{p.per}</span>
-          </p>
-          <ul className="mt-3 space-y-1.5 text-sm text-muted">
-            {p.perks.map((k) => (
-              <li key={k} className="flex gap-2">
-                <span className="text-brand-300" aria-hidden>✓</span>
-                {k}
-              </li>
-            ))}
-          </ul>
-          {p.id === "pro" && <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>}
-        </li>
-      ))}
+      {PLANS.map((p) =>
+        p.id === "pro" ? (
+          <ProCard key={p.id} plan={p} current={current === p.id} large={large} />
+        ) : (
+          <li key={p.id} className={`rounded-xl border border-line bg-surface2/60 ${large ? "p-6" : "p-4"}`}>
+            <PlanBody plan={p} current={current === p.id} large={large} />
+          </li>
+        )
+      )}
     </ul>
+  );
+}
+
+type Plan = (typeof PLANS)[number];
+
+function PlanBody({ plan: p, current, large }: { plan: Plan; current: boolean; large: boolean }) {
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={`font-display font-extrabold uppercase text-ink ${large ? "text-xl" : "text-base"}`}>{p.name}</span>
+        {current && <span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-navy">O teu plano</span>}
+      </div>
+      {"oldPrice" in p && p.oldPrice && (
+        <p className="mt-1 flex items-center gap-2 text-sm">
+          <s className="text-faint" aria-label={`Antes ${p.oldPrice}`}>{p.oldPrice}</s>
+          <span className="rounded-full bg-royal px-2 py-0.5 text-[11px] font-bold text-white">Preço de lançamento</span>
+        </p>
+      )}
+      <p className="mt-1">
+        <span className={`font-display font-black text-ink ${large ? "text-4xl" : "text-2xl"}`}>{p.price}</span>
+        <span className="text-sm text-muted">{p.per}</span>
+      </p>
+      <ul className="mt-3 space-y-1.5 text-sm text-muted">
+        {p.perks.map((k) => (
+          <li key={k} className="flex gap-2">
+            <span className="text-brand-300" aria-hidden>✓</span>
+            {k}
+          </li>
+        ))}
+      </ul>
+      {p.id === "pro" && <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>}
+    </>
+  );
+}
+
+/** Faíscas fixas (posição em % do cartão), cada uma a piscar no seu tempo. */
+const SPARKS = [
+  { x: 88, y: 12, s: 10, d: 0 },
+  { x: 70, y: 6, s: 6, d: 0.9 },
+  { x: 94, y: 46, s: 7, d: 1.6 },
+  { x: 8, y: 88, s: 8, d: 0.5 },
+  { x: 60, y: 92, s: 5, d: 2.1 },
+  { x: 40, y: 10, s: 5, d: 1.3 }
+];
+
+/** Plano Pro: contorno azul a rodar, brilho a passar pelo cartão e faíscas. Parado com "reduzir movimento". */
+function ProCard({ plan, current, large }: { plan: Plan; current: boolean; large: boolean }) {
+  const reduce = useReducedMotion();
+  return (
+    <li className="relative isolate overflow-hidden rounded-xl p-[1.5px] shadow-[0_18px_50px_-18px_rgba(46,91,255,.75)]">
+      {/* contorno: gradiente cónico a rodar por trás do cartão */}
+      <motion.span
+        aria-hidden
+        className="absolute inset-[-75%] -z-10 bg-[conic-gradient(from_0deg,#2E5BFF_0deg,#9DB4FF_60deg,#2E5BFF_120deg,#121316_200deg,#2E5BFF_300deg,#2E5BFF_360deg)]"
+        animate={reduce ? undefined : { rotate: 360 }}
+        transition={{ duration: 6, repeat: Infinity, ease: "linear" }}
+      />
+      <div className={`relative h-full overflow-hidden rounded-[10px] bg-gradient-to-br from-[#14204d] via-[#101a3f] to-[#0d1430] ${large ? "p-6" : "p-4"}`}>
+        {/* brilho que atravessa o cartão */}
+        {!reduce && (
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/[0.13] to-transparent"
+            animate={{ x: ["0%", "450%"] }}
+            transition={{ duration: 2.2, repeat: Infinity, repeatDelay: 2.4, ease: "easeInOut" }}
+          />
+        )}
+        {/* faíscas */}
+        {SPARKS.map((k, n) => (
+          <motion.svg
+            key={n}
+            aria-hidden
+            viewBox="0 0 24 24"
+            width={k.s * (large ? 1.6 : 1.2)}
+            height={k.s * (large ? 1.6 : 1.2)}
+            className="pointer-events-none absolute text-[#BFD0FF]"
+            style={{ left: `${k.x}%`, top: `${k.y}%` }}
+            initial={{ opacity: reduce ? 0.6 : 0, scale: 0.6 }}
+            animate={reduce ? undefined : { opacity: [0, 1, 0], scale: [0.5, 1.1, 0.5], rotate: [0, 45, 90] }}
+            transition={{ duration: 1.8, repeat: Infinity, repeatDelay: 1.2, delay: k.d, ease: "easeInOut" }}
+          >
+            <path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0 Z" fill="currentColor" />
+          </motion.svg>
+        ))}
+        <div className="relative">
+          <PlanBody plan={plan} current={current} large={large} />
+        </div>
+      </div>
+    </li>
   );
 }
 
