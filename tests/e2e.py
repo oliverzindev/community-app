@@ -1,0 +1,484 @@
+"""Testes E2E do Community Rep (Playwright, Chrome do sistema).
+
+Uso: python3 e2e.py <BASE_URL> [--mock-search]
+--mock-search intercepta /api/search com dados realistas (para testar a UI sem a
+chave do fornecedor, que só existe no Vercel). Sem a flag, usa a pesquisa real.
+"""
+import json, re, sys, os
+from playwright.sync_api import sync_playwright
+
+BASE = sys.argv[1].rstrip("/")
+MOCK = "--mock-search" in sys.argv
+OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
+os.makedirs(OUT, exist_ok=True)
+
+PAGES = ["/", "/pesquisa", "/planos", "/favoritos", "/historico", "/guias", "/suporte", "/sobre",
+         "/termos", "/privacidade", "/como-comprar", "/login", "/registo"]
+VIEWPORTS = {"desktop": (1440, 900), "tablet": (834, 1112), "mobile": (390, 844)}
+PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                    "1f15c4890000000d49444154789c6360f8cf500f0005020180a3e2d8a20000000049454e44ae426082")
+
+results = []
+def check(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+    print(("PASS " if ok else "FAIL ") + name + (f" — {detail}" if detail else ""), flush=True)
+
+CONDS = [("全新", "Novo", "novo"), ("几乎全新", "Quase novo", "usado"), ("少量磕碰划痕", "Alguns riscos", "usado")]
+def mock_items(page_no, sort=""):
+    items = [{"id": f"9{page_no}{i:02d}12345678", "marketplace": "xianyu",
+             "title": f"苹果 iPhone 13 128G 自用 {page_no}-{i}", "titlePt": f"iPhone 13 128GB uso próprio {page_no}-{i}",
+             "priceCny": 1500 + i * 37, "image": f"https://img.test/{page_no}-{i}.png",
+             "url": f"https://www.goofish.com/item?id=9{page_no}{i:02d}12345678",
+             "sellerName": ["Loja Alfa", "Loja Beta", "Loja Gama"][i % 3], "location": "上海",
+             "sellerReviews": [320, 45, 2][i % 3], "sellerPositiveRate": [99, 92, 100][i % 3],
+             "trustedSeller": i % 3 == 0, "wants": [25, 4, 0][i % 3], "priceDropCny": 50 if i == 1 else None,
+             "condition": CONDS[i % 3][0], "conditionPt": CONDS[i % 3][1], "conditionKind": CONDS[i % 3][2],
+             "inspection": i % 2 == 0} for i in range(10)]
+    if sort == "price_asc": items.sort(key=lambda x: x["priceCny"])
+    if sort == "price_desc": items.sort(key=lambda x: -x["priceCny"])
+    return items
+SENT_SORTS = []
+
+FEED_TERMS = []
+QUOTA = {"plan": "pro", "plan_name": "Pro", "limit": 10, "used": 3, "remaining": 7, "resets_at": "2026-12-03T00:00:00Z", "period": "day", "is_admin": False}
+QUOTA_FREE = {"plan": "free", "plan_name": "Grátis", "limit": 6, "used": 2, "remaining": 4, "resets_at": "2026-12-07T00:00:00Z", "period": "week", "is_admin": False}
+AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consistente, mas o vendedor tem poucas vendas.", "estado": "Usado, bom estado", "alertas": ["Vendedor com poucas vendas"], "positivos": ["Inclui caixa original"], "pesoG": 600, "tipo": "eletronica"},
+           "cost": {"itemEur": 100, "chinaPostEur": 0, "pesoG": 600, "dimCm": {"c": 22, "l": 14, "a": 9}, "categoria": {"code": "ELECTRONICS_CELL_PHONE", "label": "Eletrónicos › telemóvel"},
+               "bloqueadas": [{"name": "HIPO-SFF-DHL-PT-1", "carrier": "DHL", "motivo": "Não aceita este tipo de produto"}], "lines": [
+               {"name": "PT AIR DHL-HIPO-EUCR1T", "carrier": "DHL", "via": "Avião + terra", "days": "10–16 dias úteis", "shipEur": 18.5, "originalEur": 21.2, "impostos": "incluidos", "impostosLabel": "Impostos pré-pagos", "impostosChegadaEur": 0, "totalEur": 118.5, "cobradoG": 600, "volumetricoG": 400},
+               {"name": "PT LND DPD-XB1", "carrier": "DPD", "via": "Terra", "days": "25–30 dias úteis", "shipEur": 40.1, "originalEur": 53.0, "impostos": "incluidos", "impostosLabel": "Isento de impostos", "impostosChegadaEur": 0, "totalEur": 140.1, "cobradoG": 3000, "volumetricoG": 400}]}}
+def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro"):
+    ctx.route("https://img.test/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
+    if not MOCK:
+        return
+    me = {"user": {"id": "u-test", "email": "teste@cr.pt", "confirmed": True}, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "recent": recent or []} if logged else {"user": None, "quota": None}
+    ctx.route("**/api/ia/produto**", lambda r: r.fulfill(status=200 if plan == "pro" else 403, content_type="application/json",
+              body=json.dumps(AI_MOCK if plan == "pro" else {"ok": False, "code": "PRO_REQUIRED", "error": "Pro"})))
+    if providers is not None:
+        ext = {k: (k in providers) for k in ["google", "facebook", "discord", "apple", "email"]}
+        ctx.route("**/auth/v1/settings", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"external": ext})))
+    ctx.route("**/api/me", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(me)))
+    if limit_reached:
+        lim = dict(QUOTA, used=10, remaining=0)
+        ctx.route("**/api/search", lambda r: r.fulfill(status=402, content_type="application/json", body=json.dumps({"ok": False, "code": "LIMIT", "error": "Chegaste ao limite de pesquisas deste mês.", "quota": lim})))
+        return
+    def handle(route):
+        body = json.loads(route.request.post_data or "{}")
+        p = int(body.get("page") or 1)
+        SENT_SORTS.append(body.get("sort"))
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"ok": True, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "items": mock_items(p, body.get("sort", "")), "tookMs": 900, "provider": "mock"}))
+    ctx.route("**/api/search", handle)
+    FIX = json.load(open("/home/claude/tests/detail-fixture.json"))
+    ctx.route("https://img.alicdn.com/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
+    def produto(route):
+        from urllib.parse import urlparse, parse_qs
+        pid = parse_qs(urlparse(route.request.url).query).get("id", ["0"])[0]
+        body = json.loads(json.dumps(FIX)); body["item"]["id"] = pid
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+    ctx.route("**/api/produto?*", produto)
+    def feed(route):
+        from urllib.parse import urlparse, parse_qs
+        qs = parse_qs(urlparse(route.request.url).query)
+        term = qs.get("q", [""])[0]; pg = int(qs.get("page", ["1"])[0])
+        FEED_TERMS.append(term)
+        items = mock_items(pg)
+        h = abs(hash(term)) % 9000 + 1000
+        for it in items:
+            it["id"] = f"{h}{it['id']}"; it["titlePt"] = f"{term} · {it['titlePt']}"
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "quota": QUOTA, "items": items, "provider": "mock"}))
+    ctx.route("**/api/feed?*", feed)
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+
+    # 1) Todas as páginas × 3 tamanhos: estado HTTP, consola, overflow horizontal
+    for vp, (w, h) in VIEWPORTS.items():
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        install_mocks(ctx)
+        for path in PAGES:
+            page = ctx.new_page()
+            errors = []
+            page.on("console", lambda m, e=errors: m.type == "error" and e.append(m.text[:160]))
+            page.on("pageerror", lambda ex, e=errors: e.append("pageerror: " + str(ex)[:160]))
+            failed = []
+            page.on("response", lambda r, f=failed: (r.status >= 400 and BASE in r.url) and f.append(f"{r.status} {r.url}"))
+            resp = page.goto(BASE + path, wait_until="networkidle")
+            page.wait_for_timeout(600)
+            overflow = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            check(f"[{vp}] {path} HTTP {resp.status}", resp.status == 200)
+            check(f"[{vp}] {path} sem erros na consola", not errors, "; ".join(errors[:2]))
+            check(f"[{vp}] {path} sem erros de rede", not failed, "; ".join(failed[:2]))
+            check(f"[{vp}] {path} sem scroll horizontal", overflow <= 1, f"overflow={overflow}px")
+            if path in ("/", "/login", "/favoritos", "/suporte"):
+                page.screenshot(path=f"{OUT}/{vp}{path.replace('/', '_') or '_home'}.png", full_page=False)
+            page.close()
+        ctx.close()
+
+    # 2) Fluxo de pesquisa → resultados → carregar mais → favorito → histórico
+    for vp, (w, h) in VIEWPORTS.items():
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        install_mocks(ctx)
+        page = ctx.new_page()
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.fill('input[aria-label="Pesquisar produto"]', "iphone")
+        page.click('form[role="search"] button[type="submit"]')
+        page.wait_for_selector("article.product-card", timeout=60000)
+        page.wait_for_timeout(800)
+        n1 = page.locator("article.product-card").count()
+        check(f"[{vp}] pesquisa devolve produtos", n1 >= 1, f"{n1} cartões")
+        check(f"[{vp}] URL passa para /pesquisa?q=", "/pesquisa?q=iphone" in page.url, page.url)
+        eur = page.locator("article.product-card").first.inner_text()
+        check(f"[{vp}] preço em euros visível", "€" in eur, eur.replace("\n", " | ")[:120])
+        href = page.locator('article.product-card a:has-text("HipoBuy")').first.get_attribute("href")
+        check(f"[{vp}] botão HipoBuy direto com convite", href and "hipobuy.com/product/" in href and "inviteCode=F9WKIDYKC" in href, href)
+        if MOCK:
+            check(f"[{vp}] 1.ª página tem 30 produtos (3 páginas da API)", n1 == 30, f"{n1} cartões")
+        pag = page.locator('nav[aria-label="Páginas de resultados"]')
+        check(f"[{vp}] mostra a paginação", pag.count() == 1)
+        if pag.count():
+            t1 = page.locator("article.product-card h3").first.inner_text()
+            pag.locator('button:text-is("2")').click()
+            page.wait_for_function("document.querySelector('nav[aria-label=\"Páginas de resultados\"] [aria-current=page]')?.textContent.trim()==='2'", timeout=60000)
+            page.wait_for_timeout(700)
+            t2 = page.locator("article.product-card h3").first.inner_text()
+            n2 = page.locator("article.product-card").count()
+            check(f"[{vp}] página 2 mostra outros produtos", t2 != t1 and n2 >= 1, f"{t1[:30]!r} → {t2[:30]!r} ({n2})")
+            if MOCK:
+                check(f"[{vp}] página 2 vem das páginas 4–6 da API", "4-0" in t2, t2[:60])
+            pag.locator('button:text-is("1")').click(); page.wait_for_timeout(700)
+            check(f"[{vp}] voltar à página 1 repõe os produtos", page.locator("article.product-card h3").first.inner_text() == t1)
+        if vp == "desktop":
+            page.screenshot(path=f"{OUT}/desktop_resultados.png")
+        first_title = page.locator("article.product-card h3").first.inner_text()
+        page.locator('article.product-card button[aria-label="Guardar nos favoritos"]').first.click()
+        page.wait_for_timeout(400)
+        page.goto(BASE + "/favoritos", wait_until="networkidle")
+        favs = page.locator("article.product-card").count()
+        fav_title = page.locator("article.product-card h3").first.inner_text() if favs else ""
+        check(f"[{vp}] favorito guardado aparece em /favoritos", favs == 1 and fav_title.strip() == first_title.strip(), f"{favs} favoritos; {first_title[:50]!r} vs {fav_title[:50]!r}")
+        page.locator('article.product-card button[aria-label="Remover dos favoritos"]').first.click()
+        page.wait_for_timeout(700)
+        check(f"[{vp}] remover favorito esvazia a lista", page.locator("article.product-card").count() == 0)
+        page.goto(BASE + "/historico", wait_until="networkidle")
+        check(f"[{vp}] histórico regista a pesquisa", page.locator('a[href*="/pesquisa?q=iphone"]').count() >= 1)
+        ctx.close()
+
+    # 2a) Ordenação e filtros de estado
+    def prices_on_page(page):
+        txt = page.locator("article.product-card").all_inner_texts()
+        import re as _re
+        return [float(_re.search(r"(?m)^¥([\d.,]+)", t).group(1).replace(".", "").replace(",", ".")) for t in txt if _re.search(r"(?m)^¥", t)]
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    install_mocks(ctx)
+    page = ctx.new_page()
+    page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle")
+    page.wait_for_selector("article.product-card", timeout=60000)
+    for val, label in [("price_asc", "crescente"), ("price_desc", "decrescente")]:
+        with page.expect_response(lambda r: r.url.endswith("/api/search"), timeout=90000):
+            page.select_option("select", val)
+        page.wait_for_selector("article.product-card", timeout=30000)
+        page.wait_for_timeout(1500)
+        ps = prices_on_page(page)
+        # a caixa alta pode já ter carregado a 2.ª página; os dados de teste só vêm ordenados dentro de cada página
+        first = ps[:10]
+        ok_order = first == sorted(first, reverse=(val == "price_desc"))
+        if MOCK:
+            check(f"[sort] envia '{val}' ao servidor", SENT_SORTS and SENT_SORTS[-1] == val, str(SENT_SORTS[-3:]))
+        check(f"[sort] preço {label} fica por ordem", len(ps) >= 5 and ok_order, str(ps[:6]))
+    with page.expect_response(lambda r: r.url.endswith("/api/search"), timeout=90000):
+        page.select_option("select", "relevance")
+    page.wait_for_selector("article.product-card", timeout=30000); page.wait_for_timeout(1500)
+    n_all = page.locator("article.product-card").count()
+    for key, badge in [("Novo", "Novo"), ("Com inspeção", "Com inspeção")]:
+        import re as _re2
+        cb = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re2.compile(f"^{key}$"))).locator("input[type=checkbox]")
+        cb.check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1300)
+        cards = page.locator("article.product-card").all_inner_texts()
+        # com scroll infinito a lista volta a encher com mais produtos que passam o filtro, por isso conta só se TODOS têm o selo
+        ok_f = all(badge in c for c in cards)
+        if not MOCK and len(cards) == 0:
+            ok_f = page.locator("text=Nenhum dos").count() == 1  # mensagem + "Carregar mais"
+        elif MOCK:
+            ok_f = ok_f and len(cards) > 0
+        check(f"[filtro] '{key}' só mostra anúncios marcados", ok_f, f"{len(cards)}/{n_all}")
+        cb.uncheck(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(400)
+    import re as _re3
+    cb_u = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re3.compile("^Usado$"))).locator("input[type=checkbox]"); cb_u.check()
+    page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1300)
+    cards = page.locator("article.product-card").all_inner_texts()
+    check("[filtro] 'Usado' exclui os novos", len(cards) > 0 and not any("\nNovo\n" in "\n" + c + "\n" for c in cards), f"{len(cards)} cartões")
+    ctx.close()
+
+    # 2c) Pesquisa por foto
+    for vp, (w, h) in [("desktop", VIEWPORTS["desktop"]), ("mobile", VIEWPORTS["mobile"])]:
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        install_mocks(ctx)
+        sent = {}
+        if MOCK:
+            def foto(route, _req=None, sent=sent):
+                body = json.loads(route.request.post_data or "{}")
+                sent["len"] = len(body.get("image", ""))
+                route.fulfill(status=200, content_type="application/json",
+                              body=json.dumps({"ok": True, "labelPt": "Nintendo Switch OLED branca", "queryZh": "任天堂 Switch OLED 白色"}))
+            ctx.route("**/api/pesquisa-foto", foto)
+            orig = ctx  # pesquisa já mockada; regista o termo enviado
+        page = ctx.new_page()
+        reqs = []
+        page.on("request", lambda r, reqs=reqs: r.url.endswith("/api/search") and reqs.append(json.loads(r.post_data or "{}").get("q")))
+        page.goto(BASE + "/pesquisa", wait_until="networkidle")
+        page.set_input_files('input[type=file][accept="image/*"]', "/home/claude/tests/foto.jpg")
+        if MOCK:
+            page.wait_for_selector("text=Pesquisa pela foto", timeout=20000)
+            page.wait_for_selector("article.product-card", timeout=60000)
+            check(f"[{vp}] foto é comprimida antes de enviar", 0 < sent.get("len", 0) < 400_000, f"{sent.get('len')} caracteres base64")
+            check(f"[{vp}] foto → pesquisa com termos em chinês", "任天堂 Switch OLED 白色" in reqs, str(reqs))
+            check(f"[{vp}] caixa mostra o nome em português", page.input_value('input[aria-label="Pesquisar produto"]') == "Nintendo Switch OLED branca")
+            if vp == "mobile":
+                page.screenshot(path=f"{OUT}/mobile_foto.png")
+        else:
+            try:
+                page.wait_for_selector("text=/pesquisa por foto ainda não está ligada|Não reconheci|Pesquisa pela foto/", timeout=40000)
+                check(f"[{vp}] foto sem chave/sem produto dá mensagem clara", True)
+            except Exception:
+                check(f"[{vp}] foto sem chave/sem produto dá mensagem clara", False)
+        ctx.close()
+
+    # 2b) Janela de detalhe do produto
+    for vp, (w, h) in VIEWPORTS.items():
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        install_mocks(ctx)
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda ex, e=errors: e.append(str(ex)[:160]))
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle")
+        page.wait_for_selector("article.product-card", timeout=60000)
+        check(f"[{vp}] botão 中文 removido", page.locator('article.product-card button:has-text("中文")').count() == 0)
+        check(f"[{vp}] botão copiar link mantido", page.locator('article.product-card button[aria-label="Copiar link"]').count() >= 1)
+        url_before = page.url
+        page.locator('article.product-card button[aria-label^="Ver detalhes"]').first.click()
+        dlg = page.locator('[role="dialog"]')
+        dlg.wait_for(timeout=10000)
+        try:
+            page.wait_for_selector('[role="dialog"] dl dt', timeout=60000)
+            loaded = True
+        except Exception:
+            loaded = False
+        txt = dlg.inner_text() if dlg.count() else ""
+        check(f"[{vp}] detalhe abre com especificações", loaded and "Especificações" in txt, txt[:140].replace("\n", " | "))
+        check(f"[{vp}] detalhe mostra descrição e vendedor", "Descrição do vendedor" in txt and "vendas" in txt)
+        check(f"[{vp}] detalhe mostra preço em euros", "€" in txt)
+        buy = page.locator('[role="dialog"] a:has-text("Comprar na HipoBuy")').get_attribute("href") or ""
+        check(f"[{vp}] detalhe tem link HipoBuy com convite", "hipobuy.com/product/" in buy and "F9WKIDYKC" in buy, buy)
+        nxt = page.locator('[role="dialog"] button[aria-label="Foto seguinte"]')
+        if nxt.count():
+            nxt.click(); page.wait_for_timeout(300)
+            check(f"[{vp}] galeria avança para a foto 2", "2 /" in dlg.inner_text())
+        ov = page.locator('[role="dialog"] .overflow-y-auto').evaluate("e => e.scrollWidth - e.clientWidth")
+        check(f"[{vp}] detalhe sem scroll horizontal", ov <= 1, f"overflow={ov}px")
+        if vp == "desktop":
+            page.screenshot(path=f"{OUT}/desktop_detalhe.png")
+        if vp == "mobile":
+            page.screenshot(path=f"{OUT}/mobile_detalhe.png")
+            page.locator('[role="dialog"] .overflow-y-auto').evaluate("e => e.scrollTo(0, 99999)")
+            page.wait_for_timeout(300)
+            page.screenshot(path=f"{OUT}/mobile_detalhe_fim.png")
+        page.keyboard.press("Escape")
+        try:
+            page.wait_for_selector('[role="dialog"]', state="detached", timeout=3000); closed = True
+        except Exception:
+            closed = False
+        check(f"[{vp}] Esc fecha o detalhe", closed)
+        page.wait_for_timeout(300)
+        check(f"[{vp}] continua na mesma página após fechar", page.url == url_before, page.url)
+        page.locator('article.product-card h3 button').nth(1).click()
+        page.locator('[role="dialog"]').wait_for(timeout=10000)
+        page.go_back()
+        try:
+            page.wait_for_selector('[role="dialog"]', state="detached", timeout=3000); closed = True
+        except Exception:
+            closed = False
+        check(f"[{vp}] botão voltar fecha o detalhe", closed and page.url == url_before, page.url)
+        check(f"[{vp}] detalhe sem erros JS", not errors, "; ".join(errors[:2]))
+        ctx.close()
+
+    # 3) Menu móvel
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = ctx.new_page()
+    page.goto(BASE + "/", wait_until="networkidle")
+    page.click('button[aria-label="Abrir menu"]')
+    page.wait_for_selector("#menu-movel")
+    page.screenshot(path=f"{OUT}/mobile_menu.png")
+    page.click('#menu-movel a[href="/guias"]')
+    page.wait_for_url("**/guias")
+    check("[mobile] menu abre e navega para Guias", page.url.endswith("/guias"))
+    check("[mobile] menu tem a aba Planos", page.locator('#menu-movel a[href="/planos"]').count() + page.locator('header a[href="/planos"]').count() >= 1)
+    try:
+        page.wait_for_selector("#menu-movel", state="detached", timeout=3000)
+        closed = True
+    except Exception:
+        closed = False
+    check("[mobile] menu fecha após navegar", closed)
+    ctx.close()
+
+    # 4) Autenticação (sem credenciais reais): validação e resposta do Supabase
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    page.goto(BASE + "/login", wait_until="networkidle")
+    check("[auth] formulário de login presente", page.locator('input[type="email"]').count() == 1 and page.locator('input[type="password"]').count() == 1)
+    page.fill('input[type="email"]', "nao-e-email")
+    page.fill('input[type="password"]', "12345678")
+    page.click('button[type="submit"]')
+    page.wait_for_timeout(600)
+    check("[auth] valida email inválido", "não parece válido" in page.content())
+    page.fill('input[type="email"]', "teste-inexistente@example.com")
+    page.click('button[type="submit"]')
+    page.wait_for_selector("text=Email ou palavra-passe errados", timeout=15000)
+    check("[auth] Supabase responde e mostra credenciais erradas", True)
+    ctx.close()
+
+    # Conta obrigatória para pesquisar / ver produtos; limite do plano
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, logged=False); page = ctx.new_page()
+        sreqs = []; page.on("request", lambda r: r.url.endswith("/api/search") and sreqs.append(1))
+        page.goto(BASE + "/", wait_until="networkidle")
+        page.get_by_label("Pesquisar produto").first.fill("iphone"); page.get_by_label("Pesquisar produto").first.press("Enter"); page.wait_for_timeout(1200)
+        dlg = page.get_by_role("dialog")
+        check("[conta] sem sessão, pesquisar abre a janela de conta", dlg.count() == 1 and "Cria a tua conta para pesquisar".lower() in dlg.inner_text().lower(), dlg.inner_text()[:80] if dlg.count() else "sem janela")
+        check("[conta] a janela mostra os planos Grátis e Pro", dlg.count() == 1 and "19,90" in dlg.inner_text() and "6 pesquisas por semana" in dlg.inner_text())
+        check("[conta] sem sessão não chama a API de pesquisa", len(sreqs) == 0, f"{len(sreqs)} pedidos")
+        href = dlg.get_by_role("link", name="Criar conta grátis").get_attribute("href") if dlg.count() else ""
+        check("[conta] 'Criar conta grátis' leva ao registo e volta depois", (href or "").startswith("/registo?next="), href)
+        page.keyboard.press("Escape"); page.wait_for_timeout(500)
+        check("[conta] Esc fecha a janela", page.get_by_role("dialog").count() == 0)
+        page.wait_for_selector("article.product-card", timeout=30000)
+        page.locator("article.product-card").first.get_by_role("button", name=re.compile("Ver detalhes", re.I)).first.click(); page.wait_for_timeout(1000)
+        dlg = page.get_by_role("dialog")
+        check("[conta] clicar num produto do feed pede login", dlg.count() == 1 and "Entra para ver este produto".lower() in dlg.inner_text().lower(), dlg.inner_text()[:60] if dlg.count() else "sem janela")
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1200)
+        check("[conta] abrir /pesquisa?q= sem sessão pede conta e não pesquisa", page.get_by_role("dialog").count() == 1 and len(sreqs) == 0)
+        ctx.close()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx); page = ctx.new_page()
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
+        note = page.get_by_text(re.compile("Restam 7 de 10 pesquisas hoje"))
+        check("[conta] com sessão mostra quantas pesquisas restam", note.count() >= 1)
+        ctx.close()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, limit_reached=True); page = ctx.new_page()
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(2000)
+        dlg = page.get_by_role("dialog")
+        check("[conta] no limite mostra 'Chegaste ao limite' com os planos", dlg.count() == 1 and "Chegaste ao limite".lower() in dlg.inner_text().lower() and "Usaste 10 de 10" in dlg.inner_text(), dlg.inner_text()[:100] if dlg.count() else "sem janela")
+        ctx.close()
+
+    # Botões de login social só quando o fornecedor está ligado
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=[]); page = ctx.new_page()
+        page.goto(BASE + "/login", wait_until="networkidle"); page.wait_for_timeout(800)
+        check("[social] sem fornecedores ligados não mostra botões", page.get_by_role("button", name=re.compile("Continuar com")).count() == 0)
+        ctx.close()
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google", "discord"]); page = ctx.new_page()
+        page.goto(BASE + "/login", wait_until="networkidle"); page.wait_for_timeout(800)
+        names = page.get_by_role("button", name=re.compile("Continuar com")).all_inner_texts()
+        check("[social] mostra só os fornecedores ligados", [n.strip() for n in names] == ["Continuar com Google", "Continuar com Discord"], str(names))
+        ctx.close()
+
+    # Selos do vendedor e "Melhores lojas"
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx); page = ctx.new_page()
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
+        first = page.locator("article.product-card").first.inner_text()
+        check("[selos] cartão mostra 'Vendedor confiável'", "Vendedor confiável" in first, first.replace("\n", " | ")[:140])
+        check("[selos] cartão mostra 'Mais procurado'", "Mais procurado" in first, first.replace("\n", " | ")[:140])
+        shops = page.locator("#melhores-lojas").count()
+        check("[lojas] secção 'Melhores lojas' aparece", shops == 1)
+        names = page.locator('section[aria-labelledby="melhores-lojas"] li button').all_inner_texts()
+        check("[lojas] loja confiável em 1.º lugar", bool(names) and "Loja Alfa" in names[0], str([n.split(chr(10))[1] for n in names if chr(10) in n]))
+        page.wait_for_timeout(1500)
+        page.locator('section[aria-labelledby="melhores-lojas"] li button').first.click(); page.wait_for_timeout(1500)
+        txts = page.locator("article.product-card").all_inner_texts()
+        check("[lojas] escolher loja mostra só os produtos dela", len(txts) > 0 and all("Loja Alfa" in t for t in txts), f"{len(txts)} cartões")
+        page.locator('section[aria-labelledby="melhores-lojas"] button:has-text("Ver todos")').click(); page.wait_for_timeout(600)
+        check("[lojas] 'Ver todos' volta a mostrar tudo", page.locator("article.product-card").count() > len(txts))
+        import re as _re3
+        def filtro_loja(nome):
+            cb = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re3.compile(f"^{nome}$"))).locator("input[type=checkbox]")
+            return cb
+        n_all = page.locator("article.product-card").count()
+        filtro_loja("Melhores lojas").check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1500)
+        t1 = page.locator("article.product-card").all_inner_texts()
+        check("[filtro lojas] 'Melhores lojas' tira a loja sem historial", len(t1) > 0 and not any("Loja Gama" in t for t in t1), f"{len(t1)} cartões")
+        filtro_loja("Melhores lojas").uncheck(); filtro_loja("Vendedor confiável").check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1500)
+        t2 = page.locator("article.product-card").all_inner_texts()
+        check("[filtro lojas] 'Vendedor confiável' só mostra vendedores confiáveis", len(t2) > 0 and all("Loja Alfa" in t for t in t2), f"{len(t2)} cartões")
+        filtro_loja("Vendedor confiável").uncheck(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(800)
+        ctx.close()
+
+    # Feed "Para ti" na página inicial (antes de pesquisar)
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx); page = ctx.new_page()
+        FEED_TERMS.clear()
+        page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
+        check("[feed] sem histórico mostra 'Populares no Xianyu'", page.locator("#para-ti").inner_text().strip().lower() == "populares no xianyu", page.locator("#para-ti").inner_text())
+        n_feed = page.locator("article.product-card").count()
+        check("[feed] mostra produtos antes de pesquisar", n_feed >= 10, f"{n_feed} cartões")
+        # no PC o feed rola dentro da sua caixa (como os resultados); no telemóvel rola a página
+        page.evaluate("(()=>{const b=document.querySelector('section[aria-labelledby=para-ti] .results-scroll'); if(b && getComputedStyle(b).overflowY==='auto') b.scrollTop=1e6; else window.scrollTo(0,document.body.scrollHeight)})()"); page.wait_for_timeout(2500)
+        check("[feed] carrega mais ao descer", page.locator("article.product-card").count() > n_feed, f"{n_feed} → {page.locator('article.product-card').count()}")
+        for _ in range(8):
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)"); page.wait_for_timeout(1200)
+        n_inf = page.locator("article.product-card").count()
+        check("[feed] scroll infinito passa de 4 páginas por termo (troca de termos)", n_inf > 160, f"{n_inf} cartões; termos {sorted(set(FEED_TERMS))[:8]}")
+        check("[feed] rola com a página (sem caixa própria)", page.locator("section[aria-labelledby=para-ti] .results-scroll").count() == 0)
+        ctx.close()
+        # as pesquisas vêm da CONTA (servidor), não do dispositivo
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, recent=["ténis jordan"]); page = ctx.new_page()
+        FEED_TERMS.clear()
+        page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
+        check("[feed] com histórico passa a 'Para ti'", page.locator("#para-ti").inner_text().strip().lower() == "para ti", page.locator("#para-ti").inner_text())
+        check("[feed] usa a pesquisa da pessoa", "ténis jordan" in FEED_TERMS, str(FEED_TERMS[:5]))
+        page.get_by_role("button", name="ténis jordan", exact=True).click()
+        page.wait_for_url("**/pesquisa?q=*", timeout=30000)
+        check("[feed] tocar num termo faz a pesquisa", "q=t%C3%A9nis+jordan" in page.url or "q=t%C3%A9nis%20jordan" in page.url or "ténis" in page.url, page.url)
+        ctx.close()
+    # Plano Grátis: cadeados nas funções Pro; Pro: painel de IA
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="free")
+        page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
+        check("[grátis] nota de quota semanal", page.get_by_text(re.compile("Restam 4 de 6 pesquisas esta semana")).count() >= 1)
+        page.locator('button[aria-label*="foto" i]').first.click(); page.wait_for_timeout(500)
+        dlg = page.locator('[role=dialog]')
+        check("[grátis] câmara abre janela Pro", dlg.count() == 1 and "pesquisa por foto é pro" in dlg.inner_text().lower())
+        page.keyboard.press("Escape"); page.wait_for_timeout(400)
+        check("[grátis] filtro de lojas com cadeado", page.get_by_text("🔒 Pro").count() >= 1)
+        page.get_by_text("Melhores lojas", exact=True).first.click(); page.wait_for_timeout(400)
+        check("[grátis] filtro de lojas abre janela Pro", page.locator('[role=dialog]').count() == 1 and "filtros de lojas são pro" in page.locator('[role=dialog]').inner_text().lower())
+        page.keyboard.press("Escape"); page.wait_for_timeout(400)
+        pag = page.locator('nav[aria-label="Páginas de resultados"]')
+        pag.locator('button:text-is("2")').click(); page.wait_for_timeout(1500)
+        nav3 = pag.locator("button", has_text="3")
+        check("[grátis] página 3 tem cadeado", nav3.count() >= 1 and "🔒" in nav3.first.inner_text())
+        nav3.first.click(); page.wait_for_timeout(400)
+        check("[grátis] página 3 abre janela Pro", page.locator('[role=dialog]').count() == 1 and "mais páginas no pro" in page.locator('[role=dialog]').inner_text().lower())
+        page.keyboard.press("Escape"); page.wait_for_timeout(400)
+        page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
+        check("[grátis] produto mostra IA Pro bloqueada", page.get_by_text("Desbloquear com o Pro").count() == 1)
+        ctx.close()
+
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="pro")
+        page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
+        check("[pro] sem cadeados", page.get_by_text("🔒").count() == 0)
+        page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
+        page.get_by_role("button", name="Analisar com IA").click()
+        page.wait_for_selector("text=Preço final até Portugal", timeout=10000)
+        txt = page.locator("section[aria-labelledby=ia-pro]").inner_text()
+        check("[pro] IA mostra preço final e risco", "118,50" in txt and "Risco médio" in txt and "Vendedor com poucas vendas" in txt, txt[:120])
+        check("[pro] mostra dimensões do pacote", "22 × 14 × 9 cm" in txt and "cobra 3 kg" in txt, txt[txt.find("Pacote"):txt.find("Pacote")+80])
+        check("[pro] mostra categoria HipoBuy e linhas recusadas", "Eletrónicos › telemóvel" in txt and "1 linha não aceita" in txt, "")
+        check("[pro] frete só DHL e DPD, sem CTT", "DHL-HIPO-EUCR1T" in txt and "DPD-XB1" in txt and "CTT" not in txt)
+        page.screenshot(path=f"{OUT}/pro_ia.png")
+        ctx.close()
+
+    browser.close()
+
+fails = [r for r in results if not r[1]]
+print(f"\n{len(results) - len(fails)}/{len(results)} verificações passaram")
+sys.exit(1 if fails else 0)

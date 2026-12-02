@@ -1,3 +1,5 @@
+> **Estado atual, decisões e regras: ver [ESTADO.md](ESTADO.md).**
+
 # Community App — monorepo
 
 Plataforma de pesquisa e compras internacionais para a comunidade lusófona.

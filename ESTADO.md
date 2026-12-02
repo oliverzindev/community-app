@@ -1,0 +1,138 @@
+# Community Rep — estado do projeto
+
+> **Para o Claude numa conversa nova:** lê este ficheiro inteiro antes de mexer em nada.
+> Mantém a identidade visual, as regras de segurança e as decisões abaixo. Fala em português com o
+> Oliver (trata-o por "Oliver"; ele escreve em PT-BR, o site usa PT-PT). Faz `git pull` antes de começar.
+>
+> Última atualização: 2 de dezembro de 2026.
+
+## 1. O que é
+
+Site para a comunidade lusófona (sobretudo Portugal) **pesquisar no Xianyu (闲鱼) em português** e
+**comprar pela HipoBuy** (parceiro oficial) com o código de convite **F9WKIDYKC**.
+
+- Site: https://community-app-gules-beta.vercel.app
+- Repositório: `oliverzindev/community-app` (o Vercel publica sozinho cada push no `main`).
+- Donos: o Oliver e o sócio dele (cunhado). Admins no painel: `communityreppt@gmail.com` (falta o email do sócio).
+
+## 2. Regras que não se quebram
+
+- **Nunca** escrever chaves de API, tokens ou palavras-passe em campos, nem mostrar o conteúdo de `.env`.
+  Os segredos são colados pelo próprio Oliver (Vercel, Supabase, consolas OAuth).
+- **Nunca** reutilizar o código de afiliado da extensão EVO (`W10I43S7P`). Só `F9WKIDYKC`.
+- Não correr `npm audit fix --force`. Não guardar variáveis secretas vazias no Vercel.
+- CAPTCHAs: pedir ao Oliver. Aceitar termos/criar contas: só com autorização dele.
+- Não contornar o filtro de marcas da HipoBuy ("Aviso de risco" com palavra-chave tipo "apple").
+- Não desenhar nem recolorir mascotes/logótipos de outras marcas (ex.: peixe do Xianyu). O logótipo da
+  HipoBuy é usado **tal como veio** (parceiro oficial), em `apps/web/public/brand/hipobuy-logo.png`.
+- Antes de publicar: `npx tsc --noEmit`, `next build` e os testes E2E (secção 9) têm de passar.
+
+## 3. Identidade visual (Ronda 2 — aprovada)
+
+- Cores: **Carvão `#121316`** (fundo), **Azul néon `#2E5BFF`** (marca), gelo `#A9C0FF`, tinta `#F5F8FF`.
+- Letra: **Archivo** (larga, wdth 112–125, pesos 800–900 nos títulos).
+- Logo: monograma **CR** com uma órbita azul desenhada à mão; versão animada com objetos a orbitar
+  e as letras a flutuar (`public/brand/cr-logo-anim.svg`, `components/AnimatedBadge.tsx`).
+- Selo redondo a girar no topo do site (`AnimatedBadge`). Respeita "reduzir movimento".
+- Textos do Hero: chip "Seu melhor site em Portugal pra achar produtos na China 🇵🇹";
+  título "Busque, / compare, / compre fácil."; texto "Busque produtos no Xianyu com tradução automática,
+  preços convertidos em euro e compre direto pela HipoBuy." (o painel do login/registo usa o mesmo).
+- Scripts que geram logos, selos e a versão de Natal: pasta `design/` (ver `design/README.md`).
+- Ficheiros entregues ao Oliver (fora do repo): kit de logos ZIP, mockup PDF, GIFs do selo
+  (normal e Natal), foto do grupo de WhatsApp (normal e Natal), MP4 1080p.
+
+## 4. Stack e código
+
+- Monorepo: `apps/web` (Next.js 14 App Router + Tailwind + framer-motion) e `packages/shared` (`@community/shared`, tipos).
+- Supabase (auth + Postgres): projeto `qjuzjixvsvbnvvopsbwx`. Login por email com confirmação (PKCE,
+  `/auth/callback`), **Google** e **Discord** ativos (botões só aparecem se o fornecedor estiver ligado).
+  Facebook ainda não.
+- Variáveis de ambiente (só os nomes): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+  `NEXT_PUBLIC_SITE_URL`, `JUSTONEAPI_TOKEN`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `DEEPL_KEY`,
+  `MYMEMORY_EMAIL`, `APIFY_TOKEN`, `SEARCH_PROVIDER`, `FORCE_APIFY`, `NEXT_PUBLIC_API_URL`.
+
+Ficheiros principais:
+
+| Área | Onde |
+|---|---|
+| Pesquisa (página, filtros, paginação, foto) | `components/SearchExperience.tsx`, `Filters.tsx`, `BestShops.tsx` |
+| Feed "Para ti" no início (scroll infinito, por conta) | `components/ForYouFeed.tsx`, `app/api/feed` |
+| Detalhe do produto + painel IA Pro | `components/ProductViewer.tsx`, `ProAiPanel.tsx` |
+| Conta, planos, janela de bloqueio | `components/Account.tsx` (`PlanCards`, `gate()`), `PlansView.tsx`, `app/planos` |
+| Login/registo | `components/AuthView.tsx`, `AuthShowcase.tsx` |
+| Painel de admin | `app/admin`, `components/AdminDashboard.tsx`, `app/api/admin/*` |
+| Servidor: pesquisa / quota / IA | `lib/server/search.ts`, `account.ts`, `ai-product.ts` |
+| Tradução | `lib/server/translate.ts` (DeepL → Gemini → MyMemory), `gemini-translate.ts` |
+| Câmbio | `lib/server/exchange.ts` (taxa da HipoBuy, arredondada ao cêntimo para cima) |
+| Categorias HipoBuy | `lib/hipobuy-categories.ts` (113 códigos) |
+| SQL | `supabase/migrations/*` (todas já aplicadas em produção, por ordem) |
+
+## 5. APIs externas
+
+- **JustOneAPI** (pesquisa no Xianyu): ¥0,10 por chamada, 10 produtos por página da API.
+- **Gemini**: tradução PT↔ZH (escreve como um comprador chinês pesquisaria) e IA do Pro.
+- **HipoBuy câmbio**: `GET https://api.hipobuy.com/mall/getTransExchangeRate?sourceCurrency=CNY&tarCurrency=EUR`.
+- **HipoBuy frete** (sem login): `POST https://hipobuy.com/clientapi/logistics/estimate/international2`,
+  cabeçalhos `hipobuy-client-type: WEB`, `environment: WEB_H5`, `lang: pt_PT`, `currency: EUR`; corpo
+  `{"categoryList":[<código>],"country":"PT","weight":<g>,"length":"","width":"","high":""}`.
+  Campos úteis: `estTotalExpressCostDiscount` (preço atual), `estTotalExpressCost` (riscado), `tariff`
+  (2 = Tax free, 6 = Prepaid Duty, 5 = impostos à chegada), `calcWeight`, `volumeWeight`, `isCarriable`, `rejectReason`.
+  `categoryList` leva **códigos filhos** (ex.: `ELECTRONICS_CELL_PHONE`); exceções sem prefixo: `TABLET`,
+  `HEALTH SUPPLEMENTS`, `TOYS_COMMON_BRAND`.
+
+## 6. Planos (decididos pelo Oliver e pelo sócio)
+
+| | Grátis | Pro — 19,90 €/mês (riscado 24,90 € "Preço de lançamento") |
+|---|---|---|
+| Pesquisas | **6 por semana** (recomeça à segunda), só texto | **10 por dia** |
+| Páginas | 2 primeiras de cada pesquisa | todas, com a seguinte pré-carregada |
+| Foto, filtros "Melhores lojas"/"Vendedor confiável" | 🔒 | ✓ |
+| IA (preço final + risco) | 🔒 | ✓ |
+| Favoritos e histórico | sem limite | sem limite |
+
+- Só pesquisas novas contam; mudar de página não. Ver o site e o feed é livre; abrir produto e pesquisar exige conta.
+- O servidor confirma o plano (`userIsPro`, código `PRO_REQUIRED`). Admins = Pro sem limite.
+- Cada página do site = 3 páginas da API = 30 produtos (6 linhas no PC, 15 no telemóvel), pedidas em paralelo.
+- **Stripe ainda não existe** — o plano muda-se à mão no painel de admin.
+- Nota legal já dada: o "riscado 24,90 €" pode ser visto como desconto falso (diretiva Omnibus). Alternativa proposta: "24,90 € depois do lançamento".
+
+## 7. IA do Pro (`/api/ia/produto?id=`)
+
+1. Gemini lê o anúncio (título, descrição original e traduzida, vendedor) e devolve: risco (baixo/médio/alto),
+   resumo, estado real, alertas, pontos positivos, **peso com embalagem**, **medidas da caixa (cm)**,
+   tipo para alfândega e **categoria HipoBuy**.
+2. Frete pedido à calculadora da HipoBuy com peso + medidas + categoria → **só linhas DHL e DPD (sem CTT)**,
+   com preço atual, riscado, prazo, via, impostos, peso cobrado e total até casa; as recusadas aparecem riscadas com o motivo.
+3. Resultado em cache 6 h por anúncio. Ainda não soma a taxa de serviço da HipoBuy.
+
+## 8. Pendentes / ideias
+
+- Stripe (pagamentos do Pro).
+- Aviso no site/IA quando o produto tem marca que a HipoBuy bloqueia (precisa da lista de palavras — pedir à HipoBuy).
+- Taxa de serviço da HipoBuy no total da IA.
+- Alertas de achados (guardar pesquisa e avisar) — "em breve".
+- SMTP próprio (Resend) antes de divulgar (o email do Supabase tem limite baixo por hora).
+- Login com Facebook (exige verificação na Meta).
+- Marcar o sócio como admin quando der o email.
+- Segurança: rate limiting, Turnstile no registo, cabeçalhos de segurança, monitorização.
+- Markup "Final Price" ~2,5% da HipoBuy em artigos do Xianyu: à espera de mais exemplos.
+- A marca Google no ecrã de login só mostra "Community Rep" depois de verificar a marca no Google Cloud.
+
+## 9. Testes
+
+`tests/e2e.py` (Playwright, 286 verificações). Correr com o site em `next start -p 3100`:
+
+```bash
+cd apps/web && npx next build && npx next start -p 3100 &
+python3 tests/e2e.py http://localhost:3100 --mock-search
+```
+
+`install_mocks(ctx, logged=True, plan="pro"|"free", ...)` simula `/api/me`, pesquisa, feed, produto e IA.
+Atenção: títulos estão em maiúsculas por CSS — comparar em minúsculas.
+
+## 10. Como o Oliver trabalha
+
+- Prefere ver resultados prontos e no site; pede deploy quando gosta ("pode fazer deploy").
+- Mensagens para o sócio: escritas como se fossem do Oliver, tom informal PT-BR ("Mano, …").
+- Usa o Chrome com a extensão Claude in Chrome para o Claude configurar Supabase/Vercel/OAuth.
+  A tradução automática do Chrome parte o Supabase e o Discord — pôr `translate="no"` ou pedir "Mostrar original".
