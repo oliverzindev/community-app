@@ -25,20 +25,31 @@ export interface AiAnalysis {
 
 export interface FreightLine {
   name: string;
+  /** "DHL" ou "DPD" */
+  carrier: "DHL" | "DPD";
+  via: "Avião" | "Terra" | "Avião + terra";
   days: string;
+  /** preço atual na HipoBuy (com o desconto em vigor) */
   shipEur: number;
-  /** "incluidos" = linha com impostos já pagos (Tax free / Prepaid Duty); "destinatario" = pagos à chegada */
+  /** preço sem desconto, como a HipoBuy mostra riscado */
+  originalEur: number | null;
+  /** "Tax free" / "Prepaid Duty" → impostos já incluídos; "Duties Payable" → pagos à chegada */
   impostos: "incluidos" | "destinatario";
+  impostosLabel: string;
+}
+
+export interface CostLine extends FreightLine {
+  /** impostos a pagar à chegada (só nas linhas "destinatario") */
+  impostosChegadaEur: number;
+  totalEur: number;
 }
 
 export interface FinalCost {
   itemEur: number;
   chinaPostEur: number;
   pesoG: number;
-  /** linha mais barata com impostos incluídos */
-  best: (FreightLine & { totalEur: number }) | null;
-  /** linha mais barata com impostos pagos à chegada, para comparar */
-  alt: (FreightLine & { ivaEur: number; direitosEur: number; cttEur: number; totalEur: number }) | null;
+  /** linhas DHL e DPD da HipoBuy para Portugal, da mais barata (total) para a mais cara */
+  lines: CostLine[];
 }
 
 export interface AiProductResult {
@@ -71,18 +82,29 @@ export async function hipobuyFreight(weightG: number): Promise<FreightLine[]> {
   const j: any = await res.json();
   const lines: FreightLine[] = (Array.isArray(j?.result) ? j.result : [])
     .filter((x: any) => x?.isCarriable && x?.isShow !== false)
-    .map((x: any) => {
+    .map((x: any): FreightLine | null => {
+      const name = String(x.name || "").trim();
+      // só DHL e DPD (sem CTT), como pedido
+      if (/CTT/i.test(name)) return null;
+      const carrier = /DHL/i.test(name) ? "DHL" : /DPD/i.test(name) ? "DPD" : null;
+      if (!carrier) return null;
       const price = Number(x.estTotalExpressCostDiscount ?? x.estTotalExpressCost);
+      const original = Number(x.estTotalExpressCost);
       const tariff = String(x.tariff ?? "");
+      const tipo = String(x.shippingType || "").toLowerCase();
       return {
-        name: String(x.name || "").trim(),
+        name,
+        carrier,
+        via: tipo.includes("air") && tipo.includes("land") ? "Avião + terra" : tipo.includes("land") ? "Terra" : "Avião",
         days: x.minDeliveredDays && x.maxDeliveredDays ? `${x.minDeliveredDays}–${x.maxDeliveredDays} dias úteis` : "",
         shipEur: round2(price),
+        originalEur: Number.isFinite(original) && original > price + 0.009 ? round2(original) : null,
         // 2 = Tax free, 6 = Prepaid Duty (impostos pagos pela linha); 5 = pagos pelo destinatário
-        impostos: tariff === "5" ? "destinatario" : "incluidos"
-      } as FreightLine;
+        impostos: tariff === "5" ? "destinatario" : "incluidos",
+        impostosLabel: tariff === "6" ? "Impostos pré-pagos" : tariff === "5" ? "Impostos pagos à chegada" : "Isento de impostos"
+      };
     })
-    .filter((l: FreightLine) => l.name && Number.isFinite(l.shipEur) && l.shipEur > 0);
+    .filter((l: FreightLine | null): l is FreightLine => !!l && Number.isFinite(l.shipEur) && l.shipEur > 0);
   freightCache.set(w, { at: Date.now(), lines });
   return lines;
 }
@@ -101,26 +123,18 @@ const DIREITOS: Record<TipoAduaneiro, number> = {
 };
 
 export function finalCost(itemEur: number, chinaPostEur: number, pesoG: number, tipo: TipoAduaneiro, lines: FreightLine[]): FinalCost {
-  const cheapest = (imp: FreightLine["impostos"]) => lines.filter((l) => l.impostos === imp).sort((a, b) => a.shipEur - b.shipEur)[0] || null;
-  const inc = cheapest("incluidos");
-  const dst = cheapest("destinatario");
   const base = itemEur + chinaPostEur;
-  let alt: FinalCost["alt"] = null;
-  if (dst) {
-    const valor = base + dst.shipEur; // valor aduaneiro: mercadoria + transporte
-    // até 150 € (valor da mercadoria): 3 € por tipo de produto; acima: taxa da pauta (aprox. por tipo)
-    const direitos = itemEur <= 150 ? 3 : valor * DIREITOS[tipo];
-    const iva = (valor + direitos) * 0.23;
-    const ctt = itemEur <= 150 ? 7 * 1.23 : 14 * 1.23; // desalfandegamento CTT + IVA
-    alt = { ...dst, direitosEur: round2(direitos), ivaEur: round2(iva), cttEur: round2(ctt), totalEur: round2(valor + direitos + iva + ctt) };
-  }
-  return {
-    itemEur: round2(itemEur),
-    chinaPostEur: round2(chinaPostEur),
-    pesoG,
-    best: inc ? { ...inc, totalEur: round2(base + inc.shipEur) } : null,
-    alt
-  };
+  const out: CostLine[] = lines.map((l) => {
+    let chegada = 0;
+    if (l.impostos === "destinatario") {
+      const valor = base + l.shipEur; // valor aduaneiro: mercadoria + transporte
+      const direitos = itemEur <= 150 ? 3 : valor * DIREITOS[tipo]; // até 150 €: 3 € por tipo de produto
+      chegada = direitos + (valor + direitos) * 0.23; // + IVA 23%
+    }
+    return { ...l, impostosChegadaEur: round2(chegada), totalEur: round2(base + l.shipEur + chegada) };
+  });
+  out.sort((a, b) => a.totalEur - b.totalEur);
+  return { itemEur: round2(itemEur), chinaPostEur: round2(chinaPostEur), pesoG, lines: out };
 }
 
 /* ---------------- análise com Gemini ---------------- */

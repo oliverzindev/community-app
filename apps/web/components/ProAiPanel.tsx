@@ -3,15 +3,25 @@ import { useState } from "react";
 import { isPro, useAccount } from "./Account";
 
 type Risco = "baixo" | "medio" | "alto";
-interface Line { name: string; days: string; shipEur: number; impostos: "incluidos" | "destinatario" }
+interface Line {
+  name: string;
+  carrier: "DHL" | "DPD";
+  via: string;
+  days: string;
+  shipEur: number;
+  originalEur: number | null;
+  impostos: "incluidos" | "destinatario";
+  impostosLabel: string;
+  impostosChegadaEur: number;
+  totalEur: number;
+}
 interface Result {
   analysis: { risco: Risco; resumo: string; estado: string; alertas: string[]; positivos: string[]; pesoG: number; tipo: string } | null;
   cost: {
     itemEur: number;
     chinaPostEur: number;
     pesoG: number;
-    best: (Line & { totalEur: number }) | null;
-    alt: (Line & { ivaEur: number; direitosEur: number; cttEur: number; totalEur: number }) | null;
+    lines: Line[];
   } | null;
 }
 
@@ -102,31 +112,48 @@ function AiResult({ data }: { data: Result }) {
   const { analysis: a, cost: c } = data;
   return (
     <div className="mt-3 space-y-4">
-      {c?.best && (
+      {c && c.lines.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-brand-300">Preço final até Portugal</p>
-          <p className="mt-0.5 font-display text-3xl font-black text-white">≈ {eur(c.best.totalEur)}</p>
-          <dl className="mt-2 space-y-1 text-sm">
-            <Row k="Produto" v={eur(c.itemEur)} />
-            {c.chinaPostEur > 0 && <Row k="Portes dentro da China" v={eur(c.chinaPostEur)} />}
-            <Row k={`Frete ${c.best.name}${c.best.days ? ` · ${c.best.days}` : ""}`} v={eur(c.best.shipEur)} />
-            <Row k="IVA e alfândega à chegada" v="0 € (linha Tax free)" />
-          </dl>
-          <p className="mt-1.5 text-[11px] leading-4 text-faint">
-            Peso estimado pela IA: {(c.pesoG / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 1 })} kg com embalagem. Frete da calculadora da HipoBuy com o desconto atual; o valor real depende da pesagem no armazém. Não inclui a taxa de serviço da HipoBuy.
+          <p className="mt-0.5 font-display text-3xl font-black text-white">
+            <span className="mr-1 align-middle text-sm font-semibold text-muted">desde</span>
+            {eur(c.lines[0].totalEur)}
           </p>
-          {c.alt && (
-            <details className="mt-2 text-xs text-muted">
-              <summary className="cursor-pointer font-semibold text-brand-300">Comparar com linha mais barata sem impostos incluídos ({eur(c.alt.totalEur)})</summary>
-              <dl className="mt-2 space-y-1">
-                <Row k={`Frete ${c.alt.name}`} v={eur(c.alt.shipEur)} />
-                <Row k="Direitos aduaneiros" v={eur(c.alt.direitosEur)} />
-                <Row k="IVA 23%" v={eur(c.alt.ivaEur)} />
-                <Row k="Desalfandegamento CTT" v={eur(c.alt.cttEur)} />
-              </dl>
-              <p className="mt-1 text-[11px] text-faint">Nestas linhas pagas os impostos à chegada.</p>
-            </details>
-          )}
+          <p className="text-xs text-muted">
+            Produto {eur(c.itemEur)}
+            {c.chinaPostEur > 0 ? ` + portes na China ${eur(c.chinaPostEur)}` : ""} + frete, para{" "}
+            {(c.pesoG / 1000).toLocaleString("pt-PT", { maximumFractionDigits: 1 })} kg (peso estimado com embalagem)
+          </p>
+
+          <p className="mt-3 text-xs font-semibold text-brand-300">Frete HipoBuy · DHL e DPD</p>
+          <ul className="mt-1.5 space-y-1.5">
+            {c.lines.map((l, i) => (
+              <li key={l.name} className={`rounded-xl border px-3 py-2 ${i === 0 ? "border-royal/60 bg-royal/10" : "border-white/10 bg-white/[0.03]"}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                      <span className={`rounded px-1.5 py-px text-[10px] font-black ${l.carrier === "DHL" ? "bg-[#FFCC00] text-[#D40511]" : "bg-[#DC0032] text-white"}`}>{l.carrier}</span>
+                      <span className="truncate">{l.name}</span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {l.via} · {l.days} · {l.impostosLabel}
+                      {l.impostosChegadaEur > 0 ? ` (+${eur(l.impostosChegadaEur)})` : ""}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-bold text-ink">{eur(l.shipEur)}</p>
+                    {l.originalEur && <s className="text-[11px] text-faint">{eur(l.originalEur)}</s>}
+                  </div>
+                </div>
+                <p className="mt-1 text-right text-xs text-muted">
+                  Total até casa <span className="font-semibold text-white">{eur(l.totalEur)}</span>
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[11px] leading-4 text-faint">
+            Preços diretos da calculadora da HipoBuy, com o desconto em vigor. O valor final depende da pesagem no armazém. Não inclui a taxa de serviço da HipoBuy.
+          </p>
         </div>
       )}
 
@@ -156,15 +183,6 @@ function AiResult({ data }: { data: Result }) {
           <p className="mt-2 text-[11px] text-faint">Análise automática com base no anúncio. Confirma sempre com o vendedor antes de comprar.</p>
         </div>
       )}
-    </div>
-  );
-}
-
-function Row({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-muted">{k}</dt>
-      <dd className="shrink-0 font-semibold text-ink">{v}</dd>
     </div>
   );
 }
