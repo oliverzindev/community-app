@@ -1,6 +1,19 @@
 "use client";
-/** Histórico de pesquisas local (anónimo). Sincroniza com a conta na Onda 2. */
-const KEY = "community_app_history";
+/** Histórico de pesquisas: separado POR CONTA (sem sessão não há histórico). */
+const OLD_KEY = "community_app_history";
+let owner: string | null = null;
+const keyOf = () => (owner ? `cr_historico_${owner}` : null);
+
+export function setHistoryOwner(uid: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(OLD_KEY);
+  } catch {
+    /* ignore */
+  }
+  owner = uid;
+  window.dispatchEvent(new CustomEvent("ca:history"));
+}
 
 export interface HistoryItem {
   q: string;
@@ -9,7 +22,8 @@ export interface HistoryItem {
 }
 
 export function getHistory(): HistoryItem[] {
-  if (typeof window === "undefined") return [];
+  const KEY = keyOf();
+  if (typeof window === "undefined" || !KEY) return [];
   try {
     const raw = localStorage.getItem(KEY);
     const list = raw ? JSON.parse(raw) : [];
@@ -20,7 +34,8 @@ export function getHistory(): HistoryItem[] {
 }
 
 export function pushHistory(q: string, marketplace: string) {
-  if (typeof window === "undefined" || !q.trim()) return;
+  const KEY = keyOf();
+  if (typeof window === "undefined" || !q.trim() || !KEY) return;
   const list = getHistory().filter((h) => !(h.q === q && h.marketplace === marketplace));
   list.unshift({ q: q.trim(), marketplace, at: Date.now() });
   localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
@@ -28,6 +43,7 @@ export function pushHistory(q: string, marketplace: string) {
 }
 
 export function clearHistory() {
-  localStorage.removeItem(KEY);
+  const KEY = keyOf();
+  if (KEY) localStorage.removeItem(KEY);
   window.dispatchEvent(new CustomEvent("ca:history"));
 }

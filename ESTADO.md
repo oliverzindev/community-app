@@ -66,7 +66,7 @@ Ficheiros principais:
 | Tradução | `lib/server/translate.ts` (DeepL → Gemini → MyMemory), `gemini-translate.ts` |
 | Câmbio | `lib/server/exchange.ts` (taxa da HipoBuy, arredondada ao cêntimo para cima) |
 | Categorias HipoBuy | `lib/hipobuy-categories.ts` (113 códigos) |
-| SQL | `supabase/migrations/*` (todas já aplicadas em produção, por ordem) |
+| SQL | `supabase/migrations/*` (aplicadas em produção por ordem, **exceto `20261203a_favoritos_por_conta.sql`, por aplicar**: até lá os favoritos ficam no dispositivo separados por conta e sobem sozinhos quando a tabela existir) |
 
 ## 5. APIs externas
 

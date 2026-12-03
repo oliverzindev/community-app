@@ -49,11 +49,32 @@ AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consis
                "bloqueadas": [{"name": "HIPO-SFF-DHL-PT-1", "carrier": "DHL", "motivo": "Não aceita este tipo de produto"}], "lines": [
                {"name": "PT AIR DHL-HIPO-EUCR1T", "carrier": "DHL", "via": "Avião + terra", "days": "10–16 dias úteis", "shipEur": 18.5, "originalEur": 21.2, "impostos": "incluidos", "impostosLabel": "Impostos pré-pagos", "impostosChegadaEur": 0, "totalEur": 118.5, "cobradoG": 600, "volumetricoG": 400},
                {"name": "PT LND DPD-XB1", "carrier": "DPD", "via": "Terra", "days": "25–30 dias úteis", "shipEur": 40.1, "originalEur": 53.0, "impostos": "incluidos", "impostosLabel": "Isento de impostos", "impostosChegadaEur": 0, "totalEur": 140.1, "cobradoG": 3000, "volumetricoG": 400}]}}
-def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro"):
+def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None):
     ctx.route("https://img.test/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
     if not MOCK:
         return
-    me = {"user": {"id": "u-test", "email": "teste@cr.pt", "confirmed": True}, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "recent": recent or []} if logged else {"user": None, "quota": None}
+    # favoritos da conta guardados "no servidor" (dicionário por conta, partilhado entre contextos)
+    store = fav_store if fav_store is not None else {}
+    def fav_route(r):
+        if not logged:
+            return r.fulfill(status=401, content_type="application/json", body=json.dumps({"ok": False, "code": "AUTH_REQUIRED"}))
+        if not favs_table:
+            return r.fulfill(status=503, content_type="application/json", body=json.dumps({"ok": False, "code": "NO_TABLE"}))
+        lst = store.setdefault(uid, [])
+        if r.request.method == "GET":
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "items": lst}))
+        if r.request.method == "POST":
+            b = json.loads(r.request.post_data or "{}")
+            for p_ in (b.get("items") or [b.get("product")]):
+                if not any(x["id"] == p_["id"] for x in lst): lst.insert(0, p_)
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+        if r.request.method == "DELETE":
+            from urllib.parse import urlparse as _up, parse_qs as _pq
+            i = _pq(_up(r.request.url).query).get("id", [""])[0]
+            store[uid] = [x for x in lst if x["id"] != i]
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+    ctx.route("**/api/favoritos**", fav_route)
+    me = {"user": {"id": uid, "email": "teste@cr.pt", "confirmed": True}, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "recent": recent or []} if logged else {"user": None, "quota": None}
     ctx.route("**/api/ia/produto**", lambda r: r.fulfill(status=200 if plan == "pro" else 403, content_type="application/json",
               body=json.dumps(AI_MOCK if plan == "pro" else {"ok": False, "code": "PRO_REQUIRED", "error": "Pro"})))
     if providers is not None:
@@ -378,6 +399,43 @@ with sync_playwright() as pw:
     page.wait_for_selector("text=Email ou palavra-passe errados", timeout=15000)
     check("[auth] Supabase responde e mostra credenciais erradas", True)
     ctx.close()
+
+    # Favoritos sempre da conta
+    if MOCK:
+        shared = {}
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google", "discord"])
+        page = ctx.new_page(); page.goto(BASE + "/", wait_until="networkidle")
+        page.evaluate("""localStorage.setItem('community_app_favorites', JSON.stringify([{id:'fantasma',marketplace:'xianyu',title:'Favorito antigo do dispositivo',priceCny:10,image:'',url:''}]))""")
+        page.goto(BASE + "/favoritos", wait_until="networkidle"); page.wait_for_timeout(600)
+        check("[favoritos] sem sessão não aparece nenhum favorito (nem os antigos do dispositivo)", page.locator("article.product-card").count() == 0 and page.get_by_text("Entra para ver os teus favoritos").count() == 1)
+        check("[favoritos] favoritos antigos do dispositivo são apagados", page.evaluate("localStorage.getItem('community_app_favorites')") is None)
+        ctx.close()
+        # conta A guarda um favorito; conta B no MESMO navegador não o vê; A noutro navegador vê-o
+        ctxA = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctxA, uid="conta-a", fav_store=shared)
+        pa = ctxA.new_page(); pa.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); pa.wait_for_selector("article.product-card", timeout=60000)
+        t = pa.locator("article.product-card h3").first.inner_text()
+        pa.locator('article.product-card button[aria-label="Guardar nos favoritos"]').first.click(); pa.wait_for_timeout(800)
+        check("[favoritos] guardar grava na conta (servidor)", len(shared.get("conta-a", [])) == 1)
+        state = ctxA.storage_state(); ctxA.close()
+        ctxB = browser.new_context(viewport={"width": 1280, "height": 900}, storage_state=state); install_mocks(ctxB, uid="conta-b", fav_store=shared)
+        pb = ctxB.new_page(); pb.goto(BASE + "/favoritos", wait_until="networkidle"); pb.wait_for_timeout(800)
+        check("[favoritos] outra conta no mesmo navegador não vê os favoritos da primeira", pb.locator("article.product-card").count() == 0)
+        ctxB.close()
+        ctxA2 = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); install_mocks(ctxA2, uid="conta-a", fav_store=shared)
+        pa2 = ctxA2.new_page(); pa2.goto(BASE + "/favoritos", wait_until="networkidle"); pa2.wait_for_timeout(800)
+        check("[favoritos] a mesma conta noutro dispositivo vê o favorito", pa2.locator("article.product-card").count() == 1 and pa2.locator("article.product-card h3").first.inner_text().lower() == t.lower())
+        ctxA2.close()
+        # tabela ainda não criada: guarda no dispositivo separado por conta, e sobe quando a tabela existir
+        ctxL = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctxL, uid="conta-c", favs_table=False, fav_store=shared)
+        pl = ctxL.new_page(); pl.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); pl.wait_for_selector("article.product-card", timeout=60000)
+        pl.locator('article.product-card button[aria-label="Guardar nos favoritos"]').first.click(); pl.wait_for_timeout(600)
+        pl.goto(BASE + "/favoritos", wait_until="networkidle"); pl.wait_for_timeout(600)
+        check("[favoritos] sem tabela ainda: o favorito fica guardado para esta conta", pl.locator("article.product-card").count() == 1 and pl.evaluate("!!localStorage.getItem('cr_favoritos_conta-c')"))
+        st = ctxL.storage_state(); ctxL.close()
+        ctxL2 = browser.new_context(viewport={"width": 1280, "height": 900}, storage_state=st); install_mocks(ctxL2, uid="conta-c", favs_table=True, fav_store=shared)
+        pl2 = ctxL2.new_page(); pl2.goto(BASE + "/favoritos", wait_until="networkidle"); pl2.wait_for_timeout(1000)
+        check("[favoritos] quando a tabela existe, os favoritos do dispositivo sobem para a conta", len(shared.get("conta-c", [])) == 1 and pl2.locator("article.product-card").count() == 1 and not pl2.evaluate("!!localStorage.getItem('cr_favoritos_conta-c')"))
+        ctxL2.close()
 
     # Conta obrigatória para pesquisar / ver produtos; limite do plano
     if MOCK:

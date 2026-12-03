@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getRate } from "@/lib/api";
-import { getFavorites } from "@/lib/favorites";
+import { favoritesLoaded, getFavorites } from "@/lib/favorites";
+import { useAccount } from "@/components/Account";
 import { ProductCard } from "@/components/ProductCard";
 import type { Product } from "@community/shared";
 import Link from "next/link";
@@ -10,11 +11,16 @@ import { PageHeader, EmptyState } from "@/components/PageHeader";
 import { IconHeart, IconSearch } from "@/components/icons";
 
 export default function FavoritosPage() {
+  const { ready, user, gate } = useAccount();
   const [items, setItems] = useState<Product[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [rate, setRate] = useState<number | null>(null);
   const reduce = useReducedMotion();
   useEffect(() => {
-    const refresh = () => setItems(getFavorites());
+    const refresh = () => {
+      setItems([...getFavorites()]);
+      setLoaded(favoritesLoaded());
+    };
     refresh();
     getRate().then((r) => setRate(r.rate));
     window.addEventListener("ca:favorites", refresh);
@@ -26,9 +32,19 @@ export default function FavoritosPage() {
       <PageHeader
         title="Favoritos"
         icon={<IconHeart size={20} />}
-        description={items.length ? `${items.length} ${items.length === 1 ? "produto guardado" : "produtos guardados"} neste dispositivo.` : "Os produtos que guardares aparecem aqui."}
+        description={user && items.length ? `${items.length} ${items.length === 1 ? "produto guardado" : "produtos guardados"} na tua conta.` : "Os produtos que guardares ficam na tua conta, em qualquer dispositivo."}
       />
-      {items.length === 0 ? (
+      {!ready || (user && !loaded) ? (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5" aria-label="A carregar favoritos">
+          {Array.from({ length: 5 }).map((_, i) => <div key={i} className="card skeleton aspect-[3/4]" />)}
+        </div>
+      ) : !user ? (
+        <EmptyState
+          title="Entra para ver os teus favoritos"
+          text="Os favoritos ficam guardados na tua conta e aparecem em qualquer dispositivo."
+          action={<button type="button" onClick={() => gate("login")} className="btn btn-primary">Entrar</button>}
+        />
+      ) : items.length === 0 ? (
         <EmptyState
           title="Ainda não tens favoritos"
           text="Nos resultados da pesquisa, carrega no coração de um produto para o guardar aqui."

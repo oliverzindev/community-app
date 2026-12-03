@@ -6,6 +6,9 @@ import type { AccountQuota } from "@community/shared";
 import { createClient } from "@/lib/supabase/client";
 import { AI_ENABLED } from "@/lib/features";
 import { SocialButtons } from "./SocialLogin";
+import { useToast } from "./Toast";
+import { loadFavorites } from "@/lib/favorites";
+import { setHistoryOwner } from "@/lib/history";
 
 export type GateReason = "login" | "search" | "photo" | "product" | "limit" | "pro-photo" | "pro-shops" | "pro-pages" | "pro-ai";
 interface AccountUser {
@@ -91,6 +94,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const gate = useCallback((r: GateReason) => setReason(r), []);
+
+  // favoritos e histórico são da conta: recarregam sempre que a sessão muda
+  const toast = useToast();
+  const uid = user?.id ?? null;
+  useEffect(() => {
+    if (!ready) return;
+    loadFavorites(uid);
+    setHistoryOwner(uid);
+  }, [ready, uid]);
+  useEffect(() => {
+    const onErr = (e: Event) => toast(String((e as CustomEvent).detail || "Não foi possível guardar."), "err");
+    window.addEventListener("ca:favorites-error", onErr);
+    return () => window.removeEventListener("ca:favorites-error", onErr);
+  }, [toast]);
 
   return (
     <Ctx.Provider value={{ ready, user, quota, recent, refresh, setQuota, gate }}>

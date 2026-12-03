@@ -4,8 +4,10 @@ import Link from "next/link";
 import { getHistory, clearHistory, type HistoryItem } from "@/lib/history";
 import { IconHistory, IconSearch } from "@/components/icons";
 import { PageHeader, EmptyState } from "@/components/PageHeader";
+import { useAccount } from "@/components/Account";
 
 export default function HistoricoPage() {
+  const { ready, user, gate } = useAccount();
   const [items, setItems] = useState<HistoryItem[]>([]);
   useEffect(() => {
     const refresh = () => setItems(getHistory());
@@ -19,10 +21,16 @@ export default function HistoricoPage() {
       <PageHeader
         title="Histórico"
         icon={<IconHistory size={20} />}
-        description="As tuas pesquisas recentes, guardadas neste dispositivo."
+        description="As tuas pesquisas recentes nesta conta."
         actions={items.length > 0 ? <button onClick={clearHistory} className="btn btn-ghost text-sm">Limpar histórico</button> : undefined}
       />
-      {items.length === 0 ? (
+      {!ready ? null : !user ? (
+        <EmptyState
+          title="Entra para ver o teu histórico"
+          text="O histórico é da tua conta: sem sessão não guardamos nada."
+          action={<button type="button" onClick={() => gate("login")} className="btn btn-primary">Entrar</button>}
+        />
+      ) : items.length === 0 ? (
         <EmptyState
           title="Ainda não há pesquisas"
           text="Quando pesquisares um produto, ele fica aqui para o repetires com um clique."
