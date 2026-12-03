@@ -13,7 +13,7 @@
 import "server-only";
 import type { Product, MarketplaceId } from "@community/shared";
 
-const BASE = "https://api.justoneapi.com";
+const BASE = process.env.JUSTONEAPI_BASE || "https://api.justoneapi.com";
 
 function toPrice(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;

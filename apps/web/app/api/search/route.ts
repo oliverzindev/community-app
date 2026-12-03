@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
-import { runSearch, verifyQuery } from "@/lib/server/search";
+import { runSearchBlock, verifyQuery } from "@/lib/server/search";
 import { currentUser, getQuota, missingFunction, userIsPro, FREE_MAX_API_PAGE } from "@/lib/server/account";
 
 export const runtime = "nodejs";
@@ -27,6 +27,9 @@ export async function POST(req: Request) {
   const marketplace = body.marketplace === "taobao" ? "taobao" : "xianyu"; // Xianyu e Taobao ligados nesta fase
   const sort = ["relevance", "newest", "price_asc", "price_desc"].includes(body.sort) ? body.sort : "relevance";
   const page = clampInt(body.page, 1, 50, 1);
+  // um bloco de páginas seguidas pedido de uma vez (mais rápido: vão em paralelo)
+  const count = clampInt(body.pages, 1, 3, 1);
+  const lastPage = page + count - 1;
 
   const kind = body.kind === "photo" ? "photo" : "text";
 
@@ -37,7 +40,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, code: "AUTH_REQUIRED", error: "Entra na tua conta para pesquisar." } satisfies SearchResponse, { status: 401 });
 
   // Funções Pro: pesquisa por foto e páginas além da 2.ª página do site
-  if ((kind === "photo" || page > FREE_MAX_API_PAGE) && !(await userIsPro(supabase)))
+  if ((kind === "photo" || lastPage > FREE_MAX_API_PAGE) && !(await userIsPro(supabase)))
     return NextResponse.json(
       { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês os primeiros 60 produtos. Passa para o Pro para ver todos." } as SearchResponse,
       { status: 403 }
@@ -66,10 +69,10 @@ export async function POST(req: Request) {
 
   // páginas seguintes: reutiliza a pesquisa em chinês da 1.ª página (se a assinatura bater certo)
   const fixedZh = page > 1 && typeof body.qZh === "string" && body.qZh && verifyQuery(qPt, body.qZh, body.qSig) ? body.qZh : undefined;
-  const { status, body: out } = await runSearch(qPt, marketplace, sort, page, fixedZh);
+  const { status, body: out, paidCalls } = await runSearchBlock(qPt, marketplace, sort, page, count, fixedZh);
   if (logId != null) {
-    // custo aproximado: ¥0,10 por pedido ao fornecedor (o 2.º pedido de reserva quase nunca acontece)
-    await supabase.rpc("finish_search", { p_log_id: logId, p_items: out.items?.length ?? 0, p_took_ms: out.tookMs ?? 0, p_q_zh: out.query ?? "", p_cost_cny: out.ok ? 0.1 : 0 });
+    // custo real: ¥0,10 por chamada paga ao fornecedor (as que vieram da cache não custam nada)
+    await supabase.rpc("finish_search", { p_log_id: logId, p_items: out.items?.length ?? 0, p_took_ms: out.tookMs ?? 0, p_q_zh: out.query ?? "", p_cost_cny: Math.round(paidCalls * 0.1 * 100) / 100 });
   }
   const quota = page === 1 ? await getQuota(supabase) : undefined;
   return NextResponse.json({ ...out, quota } as SearchResponse, { status, headers: { "cache-control": "no-store" } });

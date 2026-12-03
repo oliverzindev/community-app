@@ -63,6 +63,8 @@ export interface SearchRequest {
   /** Páginas >1: a mesma pesquisa em chinês da 1.ª página, com a assinatura do servidor (qSig). */
   qZh?: string;
   qSig?: string;
+  /** quantas páginas seguidas pedir de uma vez, a partir de `page` (1 a 3) */
+  pages?: number;
 }
 
 export interface SearchResponse {
@@ -81,6 +83,10 @@ export interface SearchResponse {
   hasMore?: boolean;
   /** Assinatura de `query` para reutilizar nas páginas seguintes. */
   qSig?: string;
+  /** última página da API incluída nesta resposta */
+  lastPage?: number;
+  /** alguns títulos ainda não vêm traduzidos: o site pede-os a /api/titulos */
+  pendingTitles?: boolean;
 }
 
 export interface AccountQuota {

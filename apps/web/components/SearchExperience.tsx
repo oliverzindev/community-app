@@ -75,6 +75,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     getRate().then((r) => setRate(r.rate));
   }, []);
 
+  /** Títulos que chegaram depois: troca o chinês pelo português sem mexer na ordem. */
+  const preencherTitulos = useCallback(async (items: Product[], signal?: AbortSignal) => {
+    const map = await titlesFor(items);
+    if (signal?.aborted || !Object.keys(map).length) return;
+    setRaw((prev) => (prev ? prev.map((it) => (!it.titlePt && map[it.title] ? { ...it, titlePt: map[it.title] } : it)) : prev));
+  }, []);
+
   const run = useCallback(
     async (query: string, m: MarketplaceId | "all", s: SortKey, apiQuery?: string) => {
       // query = o que se mostra/guarda; apiQuery = termos enviados (ex.: chinês vindo da foto)
@@ -105,7 +112,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       pushHistory(query.trim(), mk);
       router.replace(url, { scroll: false });
       try {
-        const res = await searchProducts({ q: sent, marketplace: mk, sort: s, kind: apiQuery ? "photo" : "text" }, ac.signal);
+        const res = await searchProducts({ q: sent, marketplace: mk, sort: s, kind: apiQuery ? "photo" : "text", page: 1, pages: API_POR_PAGINA }, ac.signal);
         if (res.quota) setQuota(res.quota);
         if (!res.ok) {
           if (res.code === "AUTH_REQUIRED") gate("search");
@@ -116,25 +123,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         } else {
           const first = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
           lastSearch.current = { q: sent, mk, s, zh: res.query, sig: res.qSig };
-          const temMais = res.hasMore ?? first.length >= 10;
-          // mostra já os primeiros 10 produtos; o resto da 1.ª página chega por trás
+          // o bloco inteiro (30 produtos) chega de uma vez
           setRaw(first);
           setBounds([0]);
-          setApiPage(1);
-          setMore(false);
+          setApiPage(res.lastPage ?? API_POR_PAGINA);
+          setMore(res.hasMore ?? first.length >= 10);
           setFalhou(false);
           setLoading(false);
-          if (temMais) {
-            setFilling(true);
-            // completa a 1.ª página do site com as páginas 2..API_POR_PAGINA da API (não gastam pesquisas)
-            const resto = await fetchBlock({ ...lastSearch.current }, 2, API_POR_PAGINA - 1, ac.signal);
-            if (ac.signal.aborted) return;
-            setRaw((prev) => dedupe(prev || first, resto.items));
-            setApiPage(resto.last);
-            // se uma página falhou (rede, limite), deixa tentar de novo em vez de dar a pesquisa por acabada
-            setMore(resto.full || !!resto.error);
-            setFilling(false);
-          }
+          if (res.pendingTitles) preencherTitulos(first, ac.signal);
           setMeta(`${res.cached ? "cache" : res.tookMs ? `${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
         }
       } catch (e) {
@@ -149,7 +145,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         }
       }
     },
-    [router, pathname, user, gate, setQuota]
+    [router, pathname, user, gate, setQuota, preencherTitulos]
   );
 
   // scroll infinito: ao chegar ao fim junta mais um bloco (API_POR_PAGINA páginas da API)
@@ -178,6 +174,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       }
       setFalhou(!!blk.error);
       setRaw([...prev, ...add]);
+      if (blk.pendingTitles) preencherTitulos(add);
       setBounds((b) => [...b, prev.length]);
       setApiPage(blk.last);
       setMore(blk.full || !!blk.error);
@@ -186,7 +183,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, more, loading, filling, bounds, apiPage, raw, toast]);
+  }, [loadingMore, more, loading, filling, bounds, apiPage, raw, toast, preencherTitulos]);
   const loadNextRef = useRef(loadNext);
   loadNextRef.current = loadNext;
   const sentinel = useRef<HTMLDivElement>(null);
@@ -651,36 +648,27 @@ async function fetchBlock(
   signal?: AbortSignal
 ) {
   const { q, mk, s } = ls;
-  const pages = Array.from({ length: count }, (_, i) => from + i);
-  const results = await Promise.all(
-    pages.map((pg) =>
-      searchProducts({ q, marketplace: mk, sort: s, page: pg, qZh: ls.zh, qSig: ls.sig }, signal).catch((e) => {
-        if ((e as Error).name === "AbortError") throw e;
-        return { ok: false, error: "Não foi possível carregar mais produtos." } as Awaited<ReturnType<typeof searchProducts>>;
-      })
-    )
-  );
-  const items: Product[] = [];
-  let last = from - 1;
-  let full = true;
-  let error: string | undefined;
-  for (let i = 0; i < results.length; i++) {
-    const res = results[i];
-    if (!res.ok) {
-      error = res.error;
-      full = false;
-      break;
-    }
-    const got = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
-    items.push(...got);
-    last = pages[i];
-    // a página diz se há mais (o Xianyu mistura cartões que não são produtos, por isso < 10 não quer dizer fim)
-    if (!(res.hasMore ?? got.length >= 10)) {
-      full = false;
-      break;
-    }
+  // um só pedido para o bloco todo: o servidor vai buscar as páginas em paralelo
+  const res = await searchProducts({ q, marketplace: mk, sort: s, page: from, pages: count, qZh: ls.zh, qSig: ls.sig }, signal).catch((e) => {
+    if ((e as Error).name === "AbortError") throw e;
+    return { ok: false, error: "Não foi possível carregar mais produtos." } as Awaited<ReturnType<typeof searchProducts>>;
+  });
+  if (!res.ok) return { items: [] as Product[], last: from - 1, full: false, error: res.error, pendingTitles: false };
+  const items: Product[] = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
+  return { items, last: res.lastPage ?? from + count - 1, full: res.hasMore ?? items.length >= 10, error: undefined as string | undefined, pendingTitles: !!res.pendingTitles };
+}
+
+/** Pede os títulos em português que ainda faltam (a tradução demorou mais do que a pesquisa). */
+async function titlesFor(items: Product[]): Promise<Record<string, string>> {
+  const titles = [...new Set(items.filter((i) => !i.titlePt).map((i) => i.title))];
+  if (!titles.length) return {};
+  try {
+    const r = await fetch("/api/titulos", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ titles }) });
+    const j = await r.json();
+    return (j?.map as Record<string, string>) || {};
+  } catch {
+    return {};
   }
-  return { items, last: Math.max(last, from - 1), full, error };
 }
 
 /** Páginas: ‹ 1 2 3 … › — a seguinte à última carregada vai buscar mais produtos. */

@@ -101,11 +101,14 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
         p = int(body.get("page") or 1)
         SENT_SORTS.append(body.get("sort"))
         SENT_PAGES.append((body.get("q"), p, body.get("qZh"), bool(body.get("qSig"))))
-        items = mock_items(p, body.get("sort", ""))
-        extra = {}
-        if "poucos" in str(body.get("q")):
-            # o Xianyu mistura cartões que não são produtos: página com 8 produtos, mas há mais páginas
-            items = items[:8]; extra = {"hasMore": True}
+        n = max(1, min(3, int(body.get("pages") or 1)))
+        items = []
+        for pg in range(p, p + n):
+            its = mock_items(pg, body.get("sort", ""))
+            if "poucos" in str(body.get("q")):
+                its = its[:8]  # o Xianyu mistura cartões que não são produtos: 8 produtos, mas há mais páginas
+            items += its
+        extra = {"lastPage": p + n - 1, "hasMore": True}
         route.fulfill(status=200, content_type="application/json",
                       body=json.dumps({"ok": True, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "items": items, "tookMs": 900, "provider": "mock", "query": "测试 " + str(body.get("q")), "qSig": "sig123", **extra}))
     ctx.route("**/api/search", handle)
@@ -411,6 +414,24 @@ with sync_playwright() as pw:
     check("[auth] Supabase responde e mostra credenciais erradas", True)
     ctx.close()
 
+    # Títulos que chegam depois da pesquisa (tradução lenta)
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx)
+        def slow_titles(r):
+            b = json.loads(r.request.post_data or "{}")
+            if not b.get("pages"): return r.fallback()
+            body = json.loads(json.dumps({"ok": True, "quota": QUOTA, "items": [dict(it, titlePt=None) for it in mock_items(1, "")], "lastPage": 3, "hasMore": True, "pendingTitles": True, "query": "测试", "qSig": "s"}))
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+        ctx.route("**/api/search", slow_titles)
+        tit = []
+        def titulos(r):
+            b = json.loads(r.request.post_data or "{}"); tit.append(len(b.get("titles", [])))
+            return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "map": {t: "Título traduzido " + str(i) for i, t in enumerate(b.get("titles", []))}}))
+        ctx.route("**/api/titulos", titulos)
+        page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=lento&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
+        check("[rapidez] títulos em falta são pedidos depois e aparecem em português", bool(tit) and page.get_by_text(re.compile("Título traduzido")).count() >= 1, str(tit))
+        ctx.close()
+
     # Páginas legais
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); install_mocks(ctx)
     page = ctx.new_page()
@@ -620,11 +641,12 @@ with sync_playwright() as pw:
         page = ctx.new_page(); SENT_PAGES.clear()
         page.goto(BASE + "/pesquisa?q=poucos&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(3000)
         n = page.locator("article.product-card").count()
-        later = [x for x in SENT_PAGES if x[1] > 1]
-        check("[páginas] páginas seguintes reutilizam a pesquisa em chinês assinada", bool(later) and all(x[2] == "测试 poucos" and x[3] for x in later), str(later[:3]))
         for _ in range(8):
             page.evaluate("window.scrollBy(0, 4000)"); page.wait_for_timeout(500)
             if page.locator("article.product-card").count() > n: break
+        later = [x for x in SENT_PAGES if x[1] > 1]
+        check("[páginas] blocos seguintes reutilizam a pesquisa em chinês assinada", bool(later) and all(x[2] == "测试 poucos" and x[3] for x in later), str(later[:3]))
+        check("[páginas] a 1.ª pesquisa pede as 3 páginas num só pedido", [x[1] for x in SENT_PAGES][:2] == [1, 4], str([x[1] for x in SENT_PAGES][:4]))
         check("[páginas] com 8 produtos por página da API, ao descer continuam a chegar mais", page.locator("article.product-card").count() > n >= 8, f"{n} → {page.locator('article.product-card').count()}")
         ctx.close()
 
