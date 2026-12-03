@@ -141,6 +141,7 @@ export function normalizeDetail(id: string, b: any): ProductDetail {
     seller: s.nick
       ? {
           nick: String(s.nick),
+          userId: /^\d+$/.test(String(s.sellerId ?? "")) ? String(s.sellerId) : undefined,
           avatar: https(s.portraitUrl) || undefined,
           city: String(s.city || "") || undefined,
           regDays: num(s.userRegDay),

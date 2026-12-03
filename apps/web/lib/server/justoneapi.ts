@@ -223,9 +223,11 @@ export function normalizeSearch(resp: any): Product[] {
 }
 
 /** Pesquisa no Xianyu via JustOneAPI (hospedado, sem login). */
-export async function searchXianyuJoa(req: SearchReq): Promise<Product[]> {
+export async function searchXianyuJoa(req: SearchReq): Promise<Product[] & { rawCount?: number }> {
   const resp = await searchRaw(req.q, req.page, JOA_SORT[req.sort] ?? "");
-  const items = normalizeSearch(resp).slice(0, req.limit);
+  const items: Product[] & { rawCount?: number } = normalizeSearch(resp).slice(0, req.limit);
+  // n.º de cartões da página (inclui sugestões que não são produtos): diz se há página seguinte
+  items.rawCount = Array.isArray(resp?.data?.resultList) ? resp.data.resultList.length : items.length;
   // o Xianyu ordena no total, mas dentro da página há pequenas trocas: alinha-as
   if (req.sort === "price_asc" || req.sort === "price_desc") {
     const dir = req.sort === "price_asc" ? 1 : -1;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
-import { runSearch } from "@/lib/server/search";
+import { runSearch, verifyQuery } from "@/lib/server/search";
 import { currentUser, getQuota, missingFunction, userIsPro, FREE_MAX_API_PAGE } from "@/lib/server/account";
 
 export const runtime = "nodejs";
@@ -64,7 +64,9 @@ export async function POST(req: Request) {
     logId = r?.log_id ?? null;
   }
 
-  const { status, body: out } = await runSearch(qPt, marketplace, sort, page);
+  // páginas seguintes: reutiliza a pesquisa em chinês da 1.ª página (se a assinatura bater certo)
+  const fixedZh = page > 1 && typeof body.qZh === "string" && body.qZh && verifyQuery(qPt, body.qZh, body.qSig) ? body.qZh : undefined;
+  const { status, body: out } = await runSearch(qPt, marketplace, sort, page, fixedZh);
   if (logId != null) {
     // custo aproximado: ¥0,10 por pedido ao fornecedor (o 2.º pedido de reserva quase nunca acontece)
     await supabase.rpc("finish_search", { p_log_id: logId, p_items: out.items?.length ?? 0, p_took_ms: out.tookMs ?? 0, p_q_zh: out.query ?? "", p_cost_cny: out.ok ? 0.1 : 0 });

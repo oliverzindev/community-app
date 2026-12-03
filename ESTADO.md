@@ -4,7 +4,7 @@
 > Mantém a identidade visual, as regras de segurança e as decisões abaixo. Fala em português com o
 > Oliver (trata-o por "Oliver"; ele escreve em PT-BR, o site usa PT-PT). Faz `git pull` antes de começar.
 >
-> Última atualização: 2 de dezembro de 2026.
+> Última atualização: 3 de dezembro de 2026.
 
 ## 1. O que é
 
@@ -56,7 +56,8 @@ Ficheiros principais:
 | Área | Onde |
 |---|---|
 | Pesquisa (página, filtros, paginação, foto) | `components/SearchExperience.tsx`, `Filters.tsx`, `BestShops.tsx` |
-| Feed "Para ti" no início (scroll infinito, por conta) | `components/ForYouFeed.tsx`, `app/api/feed` |
+| Feed do início "Recomendados do Xianyu" (aleatório, scroll infinito) | `components/ForYouFeed.tsx`, `lib/feed-terms.ts` (60 termos em chinês), `app/api/feed` (só aceita esses termos; CDN 6 h) |
+| Loja do vendedor (Pro) | `components/StoreDrawer.tsx`, `app/api/loja`, `lib/server/seller-store.ts` (Apify `pizani~goofish-seller-product-list`, ~$5/1000 produtos, cache 6 h) |
 | Detalhe do produto + painel IA Pro | `components/ProductViewer.tsx`, `ProAiPanel.tsx` |
 | Conta, planos, janela de bloqueio | `components/Account.tsx` (`PlanCards`, `gate()`), `PlansView.tsx`, `app/planos` |
 | Login/registo | `components/AuthView.tsx`, `AuthShowcase.tsx` |
@@ -86,13 +87,17 @@ Ficheiros principais:
 |---|---|---|
 | Pesquisas | **6 por semana** (recomeça à segunda), só texto | **10 por dia** |
 | Páginas | 2 primeiras de cada pesquisa | todas, com a seguinte pré-carregada |
-| Foto, filtros "Melhores lojas"/"Vendedor confiável" | 🔒 | ✓ |
+| Foto, filtros "Melhores lojas"/"Vendedor confiável", loja completa do vendedor | 🔒 | ✓ |
 | IA (preço final + risco) | 🔒 | ✓ |
 | Favoritos e histórico | sem limite | sem limite |
 
 - Só pesquisas novas contam; mudar de página não. Ver o site e o feed é livre; abrir produto e pesquisar exige conta.
 - O servidor confirma o plano (`userIsPro`, código `PRO_REQUIRED`). Admins = Pro sem limite.
 - Cada página do site = 3 páginas da API = 30 produtos (6 linhas no PC, 15 no telemóvel), pedidas em paralelo.
+  Os 10 primeiros aparecem logo; o resto chega por trás. O servidor devolve `hasMore` (o Xianyu mistura cartões
+  que não são produtos, por isso uma página com < 10 produtos NÃO quer dizer fim) e `qSig`: as páginas seguintes
+  reutilizam a mesma pesquisa em chinês da 1.ª página, assinada (HMAC) para não poder ser trocada.
+- Feed do início é aleatório de propósito (não segue as pesquisas) — para levar as pessoas a pesquisar e assinar o Pro.
 - **Stripe ainda não existe** — o plano muda-se à mão no painel de admin.
 - Nota legal já dada: o "riscado 24,90 €" pode ser visto como desconto falso (diretiva Omnibus). Alternativa proposta: "24,90 € depois do lançamento".
 
@@ -106,6 +111,8 @@ Ficheiros principais:
 3. Resultado em cache 6 h por anúncio. Ainda não soma a taxa de serviço da HipoBuy.
 
 ## 8. Pendentes / ideias
+
+- Confirmar que `APIFY_TOKEN` está no Vercel (sem ele, a loja do vendedor só mostra o link "Abrir no Xianyu").
 
 - Stripe (pagamentos do Pro).
 - Aviso no site/IA quando o produto tem marca que a HipoBuy bloqueia (precisa da lista de palavras — pedir à HipoBuy).

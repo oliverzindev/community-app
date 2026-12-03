@@ -60,6 +60,9 @@ export interface SearchRequest {
   priceMax?: number;
   /** "photo" quando a pesquisa veio de uma foto (conta igual, mas fica registado). */
   kind?: "text" | "photo";
+  /** Páginas >1: a mesma pesquisa em chinês da 1.ª página, com a assinatura do servidor (qSig). */
+  qZh?: string;
+  qSig?: string;
 }
 
 export interface SearchResponse {
@@ -74,6 +77,10 @@ export interface SearchResponse {
   code?: string;
   /** Pesquisas do plano depois desta (só na 1.ª página). */
   quota?: AccountQuota | null;
+  /** Há mais páginas no Xianyu (conta os cartões da página, não só os produtos que sobraram). */
+  hasMore?: boolean;
+  /** Assinatura de `query` para reutilizar nas páginas seguintes. */
+  qSig?: string;
 }
 
 export interface AccountQuota {
@@ -104,6 +111,8 @@ export interface ProductSpec {
 
 export interface ProductSeller {
   nick: string;
+  /** id numérico do vendedor no Xianyu (abre a loja: goofish.com/personal?userId=) */
+  userId?: string;
   avatar?: string;
   city?: string;
   /** dias desde o registo */

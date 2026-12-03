@@ -230,6 +230,25 @@ function anuncioTexto(item: ProductDetail, itemEur: number | null): string {
   return linhas.filter(Boolean).join("\n");
 }
 
+/** Lê o JSON da resposta mesmo que venha com texto ou blocos de código à volta. */
+function parseJson(txt: string): any | null {
+  const t = String(txt || "").trim();
+  try {
+    return JSON.parse(t);
+  } catch {
+    const i = t.indexOf("{");
+    const j = t.lastIndexOf("}");
+    if (i >= 0 && j > i) {
+      try {
+        return JSON.parse(t.slice(i, j + 1));
+      } catch {
+        /* inválido */
+      }
+    }
+    return null;
+  }
+}
+
 const TIPOS: TipoAduaneiro[] = ["eletronica", "roupa", "calcado", "mala", "brinquedo", "cosmetica", "outro"];
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()).slice(0, 4) : []);
 
@@ -240,40 +259,58 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
   // para a análise preferimos o Flash (mais cuidadoso) e caímos para o Lite
   const ordem = [...models.filter((m) => !/lite/.test(m)), ...models.filter((m) => /lite/.test(m))];
   const started = Date.now();
+  const prompt = `${PROMPT}\n\nANÚNCIO:\n${anuncioTexto(item, itemEur)}`;
   for (const model of ordem.slice(0, 3)) {
-    const left = 24_000 - (Date.now() - started);
-    if (left < 3000) break;
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: `${PROMPT}\n\nANÚNCIO:\n${anuncioTexto(item, itemEur)}` }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 2048 }
-        }),
-        signal: AbortSignal.timeout(left)
-      });
-      if (!res.ok) continue;
-      const j: any = await res.json();
-      const txt = (j?.candidates?.[0]?.content?.parts || []).map((p: any) => p?.text || "").join("");
-      const o = JSON.parse(txt);
-      const risco: Risco = ["baixo", "medio", "alto"].includes(o?.risco) ? o.risco : "medio";
-      const peso = Math.round(Number(o?.peso_g));
-      const dd = Array.isArray(o?.dim_cm) ? o.dim_cm.map(Number) : [];
-      const dimOk = dd.length === 3 && dd.every((n: number) => Number.isFinite(n) && n >= 1 && n <= 200);
-      return {
-        risco,
-        resumo: String(o?.resumo || "").trim().slice(0, 400),
-        estado: String(o?.estado || "").trim().slice(0, 200),
-        alertas: strList(o?.alertas),
-        positivos: strList(o?.positivos),
-        pesoG: Number.isFinite(peso) && peso > 50 && peso < 30000 ? peso : 1000,
-        dimCm: dimOk ? { c: Math.ceil(dd[0]), l: Math.ceil(dd[1]), a: Math.ceil(dd[2]) } : null,
-        tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro",
-        categoriaHipo: typeof o?.categoria_hipobuy === "string" && isHipoCategory(o.categoria_hipobuy.trim()) ? o.categoria_hipobuy.trim() : null
-      };
-    } catch {
-      /* tenta o próximo modelo */
+    // raciocínio "low": a resposta não é cortada pelo raciocínio (antes vinha JSON incompleto e a análise desaparecia)
+    for (const thinking of [true, false]) {
+      const left = 40_000 - (Date.now() - started);
+      if (left < 4000) return null;
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.2,
+              maxOutputTokens: 8192,
+              ...(thinking ? { thinkingConfig: { thinkingLevel: "low" } } : {})
+            }
+          }),
+          signal: AbortSignal.timeout(left)
+        });
+        if (res.status === 400 && thinking) continue; // modelo sem thinkingLevel: repete sem ele
+        if (!res.ok) {
+          console.error("[ia] gemini", model, res.status);
+          break;
+        }
+        const j: any = await res.json();
+        const txt = (j?.candidates?.[0]?.content?.parts || []).filter((p: any) => !p?.thought).map((p: any) => p?.text || "").join("");
+        const o = parseJson(txt);
+        if (!o) {
+          console.error("[ia] JSON inválido", model, j?.candidates?.[0]?.finishReason, txt.slice(0, 120));
+          break;
+        }
+        const risco: Risco = ["baixo", "medio", "alto"].includes(o?.risco) ? o.risco : "medio";
+        const peso = Math.round(Number(o?.peso_g));
+        const dd = Array.isArray(o?.dim_cm) ? o.dim_cm.map(Number) : [];
+        const dimOk = dd.length === 3 && dd.every((n: number) => Number.isFinite(n) && n >= 1 && n <= 200);
+        return {
+          risco,
+          resumo: String(o?.resumo || "").trim().slice(0, 400),
+          estado: String(o?.estado || "").trim().slice(0, 200),
+          alertas: strList(o?.alertas),
+          positivos: strList(o?.positivos),
+          pesoG: Number.isFinite(peso) && peso > 50 && peso < 30000 ? peso : 1000,
+          dimCm: dimOk ? { c: Math.ceil(dd[0]), l: Math.ceil(dd[1]), a: Math.ceil(dd[2]) } : null,
+          tipo: TIPOS.includes(o?.tipo) ? o.tipo : "outro",
+          categoriaHipo: typeof o?.categoria_hipobuy === "string" && isHipoCategory(o.categoria_hipobuy.trim()) ? o.categoria_hipobuy.trim() : null
+        };
+      } catch (e) {
+        console.error("[ia] gemini", model, (e as Error).message);
+        break; // tenta o próximo modelo
+      }
     }
   }
   return null;
@@ -300,7 +337,8 @@ export async function aiForProduct(item: ProductDetail): Promise<AiProductResult
     }
   }
   const out: AiProductResult = { analysis, cost, at: Date.now() };
-  if (analysis || cost) cache.set(item.id, out);
+  // só guarda quando a análise veio completa (senão, um erro passageiro ficava 6 h em cache)
+  if (analysis) cache.set(item.id, out);
   if (cache.size > 500) cache.delete(cache.keys().next().value as string);
   return out;
 }

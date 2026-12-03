@@ -111,6 +111,12 @@ export function ProAiPanel({ productId }: { productId: string }) {
       )}
 
       {pro && state.s === "ok" && state.data && <AiResult data={state.data} />}
+      {pro && state.s === "ok" && state.data && !state.data.analysis && (
+        <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+          <p>A avaliação do anúncio não ficou pronta desta vez (a IA demorou demasiado).</p>
+          <button type="button" onClick={run} className="btn btn-ghost mt-2 text-sm">Avaliar de novo</button>
+        </div>
+      )}
     </section>
   );
 }

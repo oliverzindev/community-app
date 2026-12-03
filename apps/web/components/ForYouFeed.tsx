@@ -3,29 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@community/shared";
 import { getFeed } from "@/lib/api";
 import { ProductCard } from "./ProductCard";
-import { useAccount } from "./Account";
+import { shuffledFeedTerms } from "@/lib/feed-terms";
 
-/** Termos para quem ainda não pesquisou nada (populares na comunidade). */
-export const POPULARES = [
-  "iPhone", "Nintendo Switch", "AirPods", "ténis Nike", "casaco The North Face", "PlayStation 5",
-  "MacBook", "Apple Watch", "ténis Adidas", "hoodie Stüssy", "relógio Casio", "mala Coach",
-  "câmara Fujifilm", "iPad", "ténis New Balance", "casaco Moncler", "óculos Ray-Ban", "Lego"
-];
 const MAX_TERMOS = 4; // termos misturados de cada vez
-const PAGINAS_POR_RONDA = 4; // páginas de cada termo antes de trocar para os termos seguintes
-
-/**
- * Escolhe os termos: as últimas pesquisas DA CONTA (vêm do servidor, por isso são as mesmas no
- * telemóvel e no PC); completa com populares. Sem conta, mostra só os populares.
- */
-function escolherTermos(daConta: string[] | null): { termos: string[]; pessoal: boolean } {
-  const meus = (daConta || []).slice(0, MAX_TERMOS);
-  if (meus.length === 0) return { termos: POPULARES.slice(0, MAX_TERMOS), pessoal: false };
-  const vistos = new Set(meus.map((t) => t.toLowerCase()));
-  // com 1–3 pesquisas, junta populares para a lista não ficar curta nem repetitiva
-  const extra = POPULARES.filter((p) => !vistos.has(p.toLowerCase())).slice(0, Math.max(0, 3 - meus.length));
-  return { termos: [...meus, ...extra], pessoal: true };
-}
+const PAGINAS_POR_RONDA = 3; // páginas de cada termo antes de trocar para os termos seguintes
 
 /** Intercala as listas (1.º de cada termo, depois 2.º de cada…) e tira repetidos. */
 function intercalar(listas: Product[][], vistos: Set<string>): Product[] {
@@ -63,7 +44,8 @@ export function ForYouFeed({
   // scroll infinito: quando os termos atuais se esgotam, passa para os seguintes desta fila
   const fila = useRef<string[]>([]);
   const ronda = useRef<{ termos: string[]; pagina: number }>({ termos: [], pagina: 0 });
-  const [pessoal, setPessoal] = useState(false);
+  // termos em PT que aparecem nos botões (o pedido ao servidor vai em chinês)
+  const rotulos = useRef<Map<string, string>>(new Map());
   const [lista, setLista] = useState<Product[]>([]);
   const [pagina, setPagina] = useState(0);
   const [aCarregar, setACarregar] = useState(false);
@@ -72,16 +54,16 @@ export function ForYouFeed({
   const vistos = useRef(new Set<string>());
   const sentinel = useRef<HTMLDivElement>(null);
 
-  const { ready, user, recent } = useAccount();
   useEffect(() => {
-    if (!ready || termos) return; // espera por saber se há conta; escolhe uma vez
-    const t = escolherTermos(user ? recent : null);
-    const vistosT = new Set(t.termos.map((x) => x.toLowerCase()));
-    fila.current = POPULARES.filter((p) => !vistosT.has(p.toLowerCase()));
-    ronda.current = { termos: t.termos, pagina: 0 };
-    setTermos(t.termos);
-    setPessoal(t.pessoal);
-  }, [ready, user, recent, termos]);
+    if (termos) return; // escolhe uma vez por visita
+    // recomendações aleatórias (não seguem as pesquisas: para encontrar algo concreto, pesquisa-se)
+    const todos = shuffledFeedTerms();
+    rotulos.current = new Map(todos);
+    const primeiros = todos.slice(0, MAX_TERMOS).map(([zh]) => zh);
+    fila.current = todos.slice(MAX_TERMOS).map(([zh]) => zh);
+    ronda.current = { termos: primeiros, pagina: 0 };
+    setTermos(primeiros);
+  }, [termos]);
 
   const carregar = useCallback(
     async (n: number) => {
@@ -138,12 +120,12 @@ export function ForYouFeed({
     <section aria-labelledby="para-ti">
       <div className="mb-3">
         <h2 id="para-ti" className="font-display text-lg font-extrabold uppercase text-ink">
-          {pessoal ? "Para ti" : "Populares no Xianyu"}
+          Recomendados do Xianyu
         </h2>
         {termos && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-faint">
-            <span>{pessoal ? "Com base nas tuas pesquisas:" : "Pesquisa algo e esta lista passa a seguir os teus gostos."}</span>
-            {termos.map((t) => (
+            <span>Achados variados. Procuras algo concreto? Pesquisa acima.</span>
+            {termos.map((zh) => rotulos.current.get(zh) || zh).map((t) => (
               <button
                 key={t}
                 type="button"

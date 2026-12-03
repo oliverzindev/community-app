@@ -5,6 +5,8 @@ import type { Product } from "@community/shared";
 
 export interface Shop {
   nick: string;
+  /** um anúncio deste vendedor (para descobrir a loja) */
+  itemId: string;
   avatar?: string;
   reviews?: number;
   rate?: number;
@@ -32,7 +34,7 @@ export function rankShops(items: Product[]): Shop[] {
   const by = new Map<string, Shop>();
   for (const p of items) {
     if (!p.sellerName) continue;
-    const s = by.get(p.sellerName) || { nick: p.sellerName, trusted: false, isShop: false, count: 0, score: 0 };
+    const s = by.get(p.sellerName) || { nick: p.sellerName, itemId: p.id, trusted: false, isShop: false, count: 0, score: 0 };
     s.count++;
     s.avatar ||= p.sellerAvatar;
     if (p.sellerReviews != null) s.reviews = Math.max(s.reviews || 0, p.sellerReviews);
@@ -55,7 +57,22 @@ export function rankShops(items: Product[]): Shop[] {
   return out.sort((a, b) => b.score - a.score).slice(0, 8);
 }
 
-export function BestShops({ items, selected, onSelect, locked = false, onLocked }: { items: Product[]; selected: string | null; onSelect: (nick: string | null) => void; locked?: boolean; onLocked?: () => void }) {
+export function BestShops({
+  items,
+  selected,
+  onSelect,
+  onOpen,
+  locked = false,
+  onLocked
+}: {
+  items: Product[];
+  selected: string | null;
+  onSelect: (nick: string | null) => void;
+  /** abre a loja completa do vendedor (todos os produtos, não só os desta pesquisa) */
+  onOpen?: (shop: Shop) => void;
+  locked?: boolean;
+  onLocked?: () => void;
+}) {
   const shops = useMemo(() => rankShops(items), [items]);
   if (shops.length < 2 && !selected) return null;
   return (
@@ -63,9 +80,9 @@ export function BestShops({ items, selected, onSelect, locked = false, onLocked 
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h2 id="melhores-lojas" className="flex items-center gap-2 font-display text-sm font-extrabold uppercase text-ink">
           Melhores lojas
-          {locked && <span className="rounded-full bg-royal/20 px-1.5 py-px font-sans text-[10px] font-bold normal-case text-brand-300">🔒 Pro para filtrar</span>}
+          {locked && <span className="rounded-full bg-royal/20 px-1.5 py-px font-sans text-[10px] font-bold normal-case text-brand-300">🔒 Pro para abrir a loja</span>}
         </h2>
-        <span className="text-xs text-faint">nesta pesquisa, por avaliações e crédito no Xianyu</span>
+        <span className="text-xs text-faint">toca numa loja para ver todos os produtos dela</span>
       </div>
       <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
         {shops.map((s) => {
@@ -75,7 +92,7 @@ export function BestShops({ items, selected, onSelect, locked = false, onLocked 
               <button
                 type="button"
                 aria-pressed={on}
-                onClick={() => (locked ? onLocked?.() : onSelect(on ? null : s.nick))}
+                onClick={() => (locked ? onLocked?.() : on ? onSelect(null) : onOpen ? onOpen(s) : onSelect(s.nick))}
                 className={`flex w-56 items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
                   on ? "border-royal bg-royal/15" : "border-line bg-surface hover:border-royal/60"
                 }`}

@@ -12,6 +12,7 @@ import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Fi
 import { ForYouFeed } from "./ForYouFeed";
 import { BestShops, isGoodShop } from "./BestShops";
 import { QuotaNote, isPro, useAccount } from "./Account";
+import { useSellerStore } from "./ProductViewer";
 import { useToast } from "./Toast";
 import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
 
@@ -46,13 +47,16 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [bounds, setBounds] = useState<number[]>([0]); // índice em `raw` onde começa cada página do site
   const [cur, setCur] = useState(1); // página do site a ver
   const [more, setMore] = useState(false);
+  const [filling, setFilling] = useState(false); // a completar a 1.ª página (páginas 2–3 da API)
   const [loadingMore, setLoadingMore] = useState(false);
-  const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
+  // última pesquisa feita; zh/sig = pesquisa em chinês da 1.ª página, reutilizada nas seguintes
+  const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey; zh?: string; sig?: string }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const { ready: accountReady, user, quota, gate, setQuota } = useAccount();
   const pro = isPro(quota);
+  const openStore = useSellerStore();
   const proRef = useRef(pro);
   proRef.current = pro;
 
@@ -92,6 +96,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       const ac = new AbortController();
       abortRef.current = ac;
       setLoading(true);
+      setFilling(false);
       setError(null);
       setShop(null);
       pushHistory(query.trim(), mk);
@@ -107,15 +112,26 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           setRaw([]);
         } else {
           const first = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
-          lastSearch.current = { q: sent, mk, s };
-          // completa a 1.ª página do site com as páginas 2..API_POR_PAGINA da API (não gastam pesquisas)
-          const resto = first.length >= 10 ? await fetchBlock(sent, mk, s, 2, API_POR_PAGINA - 1, ac.signal) : { items: [], last: 1, full: false };
-          const list = dedupe(first, resto.items);
-          setRaw(list);
+          lastSearch.current = { q: sent, mk, s, zh: res.query, sig: res.qSig };
+          const temMais = res.hasMore ?? first.length >= 10;
+          // mostra já os primeiros 10 produtos; o resto da 1.ª página chega por trás
+          setRaw(first);
           setBounds([0]);
           setCur(1);
-          setApiPage(first.length >= 10 ? resto.last : 1);
-          setMore(first.length >= 10 && resto.full);
+          setApiPage(1);
+          setMore(false);
+          setLoading(false);
+          if (temMais) {
+            setFilling(true);
+            // completa a 1.ª página do site com as páginas 2..API_POR_PAGINA da API (não gastam pesquisas)
+            const resto = await fetchBlock({ ...lastSearch.current }, 2, API_POR_PAGINA - 1, ac.signal);
+            if (ac.signal.aborted) return;
+            setRaw((prev) => dedupe(prev || first, resto.items));
+            setApiPage(resto.last);
+            // se uma página falhou (rede, limite), deixa tentar de novo em vez de dar a pesquisa por acabada
+            setMore(resto.full || !!resto.error);
+            setFilling(false);
+          }
           setMeta(`${res.cached ? "cache" : res.tookMs ? `${(res.tookMs / 1000).toFixed(1)}s` : ""}${res.provider ? ` · ${res.provider}` : ""}`);
         }
       } catch (e) {
@@ -124,7 +140,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           setRaw([]);
         }
       } finally {
-        setLoading(false);
+        if (!ac.signal.aborted) {
+          setLoading(false);
+          setFilling(false);
+        }
       }
     },
     [router, pathname, user, gate, setQuota]
@@ -148,7 +167,8 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         return;
       }
       if (n !== bounds.length + 1 || !more) return;
-      const { q: lq, mk, s } = lastSearch.current;
+      const ls = { ...lastSearch.current };
+      const { q: lq, mk, s } = ls;
       if (!lq) return;
       // Pro: a página seguinte já foi pedida em segundo plano → aparece logo
       const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
@@ -157,18 +177,19 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       setLoadingMore(true);
       requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
       try {
-        const blk = await (pre ?? fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA));
+        const blk = await (pre ?? fetchBlock(ls, apiPage + 1, API_POR_PAGINA));
         if (blk.error) toast(blk.error, "err");
         const prev = raw || [];
         const add = dedupe(prev, blk.items).slice(prev.length);
         if (add.length === 0) {
-          setMore(false);
+          // sem produtos novos: só acaba de vez se não houve erro
+          if (!blk.error) setMore(false);
           return;
         }
         setRaw([...prev, ...add]);
         setBounds((b) => [...b, prev.length]);
         setApiPage(blk.last);
-        setMore(blk.full);
+        setMore(blk.full || !!blk.error);
         setCur(n);
         done();
       } catch {
@@ -183,17 +204,18 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   // Pro: pede a página seguinte em segundo plano, para a troca de página ser instantânea
   const prefetch = useRef<{ key: string; promise: ReturnType<typeof fetchBlock> } | null>(null);
   useEffect(() => {
-    if (!pro || !more || loading || loadingMore || !raw) return;
-    const { q: lq, mk, s } = lastSearch.current;
+    if (!pro || !more || loading || filling || loadingMore || !raw) return;
+    const ls = { ...lastSearch.current };
+    const { q: lq, mk, s } = ls;
     if (!lq) return;
     const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
     if (prefetch.current?.key === key) return;
-    const promise = fetchBlock(lq, mk, s, apiPage + 1, API_POR_PAGINA);
+    const promise = fetchBlock(ls, apiPage + 1, API_POR_PAGINA);
     promise.catch(() => {
       if (prefetch.current?.key === key) prefetch.current = null;
     });
     prefetch.current = { key, promise };
-  }, [pro, more, loading, loadingMore, raw, apiPage]);
+  }, [pro, more, loading, filling, loadingMore, raw, apiPage]);
 
 
   // pesquisa vinda do endereço (?q=): espera até se saber se há sessão, e corre uma vez
@@ -434,7 +456,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
               </label>
             </div>
 
-            {!loading && !error && raw && raw.length > 0 && <BestShops items={raw} selected={shop} onSelect={setShop} locked={!pro} onLocked={() => gate("pro-shops")} />}
+            {!loading && !error && raw && raw.length > 0 && <BestShops
+                items={raw}
+                selected={shop}
+                onSelect={setShop}
+                onOpen={(sh) => openStore({ itemId: sh.itemId, nick: sh.nick, avatar: sh.avatar, onFilter: () => setShop(sh.nick) })}
+                locked={!pro}
+                onLocked={() => gate("pro-shops")}
+              />}
             {loading && <ResultsSkeleton />}
             <div aria-live="polite" className="sr-only">{loading ? "A pesquisar…" : raw ? `${items?.length ?? 0} resultados` : ""}</div>
             {!loading && error && (
@@ -473,7 +502,18 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                     ))}
                   </AnimatePresence>
                 </div>
-                <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} lockAfter={pro ? undefined : FREE_PAGES} />
+                {filling && cur === 1 ? (
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-label="A carregar mais produtos desta página">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <div key={i} className="card overflow-hidden">
+                        <div className="skeleton aspect-square" />
+                        <div className="space-y-2 p-3.5"><div className="skeleton h-4 w-full rounded" /><div className="skeleton h-4 w-2/3 rounded" /></div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Pagination cur={cur} total={totalPaginas} more={more} loading={loadingMore} onGo={goToPage} lockAfter={pro ? undefined : FREE_PAGES} />
+                )}
               </div>
             )}
             {!loading && !error && pageItems && pageItems.length === 0 && raw && raw.length > 0 && (
@@ -578,13 +618,21 @@ function dedupe(prev: Product[], add: Product[]): Product[] {
  * Vai buscar `count` páginas seguidas da API a partir de `from` (páginas >1 não gastam pesquisas).
  * Os pedidos vão TODOS AO MESMO TEMPO: a espera é a de uma página, não a soma das três.
  */
-async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number, count: number, signal?: AbortSignal) {
+async function fetchBlock(
+  ls: { q: string; mk: MarketplaceId; s: SortKey; zh?: string; sig?: string },
+  from: number,
+  count: number,
+  signal?: AbortSignal
+) {
+  const { q, mk, s } = ls;
   const pages = Array.from({ length: count }, (_, i) => from + i);
   const results = await Promise.all(
-    pages.map((pg) => searchProducts({ q, marketplace: mk, sort: s, page: pg }, signal).catch((e) => {
-      if ((e as Error).name === "AbortError") throw e;
-      return { ok: false, error: "Não foi possível carregar mais produtos." } as Awaited<ReturnType<typeof searchProducts>>;
-    }))
+    pages.map((pg) =>
+      searchProducts({ q, marketplace: mk, sort: s, page: pg, qZh: ls.zh, qSig: ls.sig }, signal).catch((e) => {
+        if ((e as Error).name === "AbortError") throw e;
+        return { ok: false, error: "Não foi possível carregar mais produtos." } as Awaited<ReturnType<typeof searchProducts>>;
+      })
+    )
   );
   const items: Product[] = [];
   let last = from - 1;
@@ -600,8 +648,9 @@ async function fetchBlock(q: string, mk: MarketplaceId, s: SortKey, from: number
     const got = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
     items.push(...got);
     last = pages[i];
-    if (got.length < 10) {
-      full = false; // página incompleta: não há mais
+    // a página diz se há mais (o Xianyu mistura cartões que não são produtos, por isso < 10 não quer dizer fim)
+    if (!(res.hasMore ?? got.length >= 10)) {
+      full = false;
       break;
     }
   }

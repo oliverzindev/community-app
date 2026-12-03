@@ -205,7 +205,7 @@ const adapters = {
 
 export type ProviderName = keyof typeof adapters;
 
-async function apifyRun(slug: string, input: unknown, token: string, timeoutMs = 45000): Promise<any[]> {
+export async function apifyRun(slug: string, input: unknown, token: string, timeoutMs = 45000): Promise<any[]> {
   const url = `https://api.apify.com/v2/acts/${slug}/run-sync-get-dataset-items?token=${encodeURIComponent(token)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -235,7 +235,7 @@ export function providerConfigured(): boolean {
 
 /** Pesquisa num marketplace. Xianyu usa o JustOneAPI (rápido, sem login) quando
  *  há JUSTONEAPI_TOKEN; Taobao continua no Apify. FORCE_APIFY=1 força o Apify. */
-export async function searchMarketplace(marketplace: MarketplaceId, req: ProviderReq): Promise<Product[]> {
+export async function searchMarketplace(marketplace: MarketplaceId, req: ProviderReq): Promise<Product[] & { rawCount?: number }> {
   // Xianyu via JustOneAPI (predefinição quando o token existe)
   if (marketplace !== "taobao" && joaConfigured() && process.env.FORCE_APIFY !== "1") {
     return searchXianyuJoa(req);

@@ -40,6 +40,7 @@ def mock_items(page_no, sort=""):
 SENT_SORTS = []
 
 FEED_TERMS = []
+SENT_PAGES = []
 QUOTA = {"plan": "pro", "plan_name": "Pro", "limit": 10, "used": 3, "remaining": 7, "resets_at": "2026-12-03T00:00:00Z", "period": "day", "is_admin": False}
 QUOTA_FREE = {"plan": "free", "plan_name": "Grátis", "limit": 6, "used": 2, "remaining": 4, "resets_at": "2026-12-07T00:00:00Z", "period": "week", "is_admin": False}
 AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consistente, mas o vendedor tem poucas vendas.", "estado": "Usado, bom estado", "alertas": ["Vendedor com poucas vendas"], "positivos": ["Inclui caixa original"], "pesoG": 600, "tipo": "eletronica"},
@@ -66,8 +67,14 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
         body = json.loads(route.request.post_data or "{}")
         p = int(body.get("page") or 1)
         SENT_SORTS.append(body.get("sort"))
+        SENT_PAGES.append((body.get("q"), p, body.get("qZh"), bool(body.get("qSig"))))
+        items = mock_items(p, body.get("sort", ""))
+        extra = {}
+        if "poucos" in str(body.get("q")):
+            # o Xianyu mistura cartões que não são produtos: página com 8 produtos, mas há mais páginas
+            items = items[:8]; extra = {"hasMore": True}
         route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps({"ok": True, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "items": mock_items(p, body.get("sort", "")), "tookMs": 900, "provider": "mock"}))
+                      body=json.dumps({"ok": True, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "items": items, "tookMs": 900, "provider": "mock", "query": "测试 " + str(body.get("q")), "qSig": "sig123", **extra}))
     ctx.route("**/api/search", handle)
     FIX = json.load(open("/home/claude/tests/detail-fixture.json"))
     ctx.route("https://img.alicdn.com/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
@@ -88,6 +95,13 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
             it["id"] = f"{h}{it['id']}"; it["titlePt"] = f"{term} · {it['titlePt']}"
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "quota": QUOTA, "items": items, "provider": "mock"}))
     ctx.route("**/api/feed?*", feed)
+    def loja(route):
+        if plan != "pro":
+            return route.fulfill(status=403, content_type="application/json", body=json.dumps({"ok": False, "code": "PRO_REQUIRED"}))
+        items = mock_items(1)
+        for it in items: it["id"] = "77" + it["id"]; it["titlePt"] = "Da loja · " + it["titlePt"]
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "userId": "120188", "url": "https://www.goofish.com/personal?userId=120188", "seller": {"nick": "Loja Alfa"}, "items": items}))
+    ctx.route("**/api/loja?*", loja)
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -394,8 +408,11 @@ with sync_playwright() as pw:
         check("[lojas] loja confiável em 1.º lugar", bool(names) and "Loja Alfa" in names[0], str([n.split(chr(10))[1] for n in names if chr(10) in n]))
         page.wait_for_timeout(1500)
         page.locator('section[aria-labelledby="melhores-lojas"] li button').first.click(); page.wait_for_timeout(1500)
+        dlg = page.locator('[role=dialog][aria-labelledby=loja-titulo]')
+        check("[lojas] tocar numa loja abre a loja completa", dlg.count() == 1 and "Da loja" in dlg.inner_text() and "Abrir no Xianyu" in dlg.inner_text(), dlg.inner_text()[:80] if dlg.count() else "sem janela")
+        dlg.get_by_text("Ver só os produtos desta loja na pesquisa atual").click(); page.wait_for_timeout(1200)
         txts = page.locator("article.product-card").all_inner_texts()
-        check("[lojas] escolher loja mostra só os produtos dela", len(txts) > 0 and all("Loja Alfa" in t for t in txts), f"{len(txts)} cartões")
+        check("[lojas] 'só desta pesquisa' filtra pelo vendedor", len(txts) > 0 and all("Loja Alfa" in t for t in txts), f"{len(txts)} cartões")
         page.locator('section[aria-labelledby="melhores-lojas"] button:has-text("Ver todos")').click(); page.wait_for_timeout(600)
         check("[lojas] 'Ver todos' volta a mostrar tudo", page.locator("article.product-card").count() > len(txts))
         import re as _re3
@@ -417,7 +434,9 @@ with sync_playwright() as pw:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx); page = ctx.new_page()
         FEED_TERMS.clear()
         page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
-        check("[feed] sem histórico mostra 'Populares no Xianyu'", page.locator("#para-ti").inner_text().strip().lower() == "populares no xianyu", page.locator("#para-ti").inner_text())
+        check("[feed] título 'Recomendados do Xianyu'", page.locator("#para-ti").inner_text().strip().lower() == "recomendados do xianyu", page.locator("#para-ti").inner_text())
+        import re as _re3
+        check("[feed] pede termos em chinês da lista aleatória", len(FEED_TERMS) >= 4 and all(_re3.search(r"[\u4e00-\u9fff]", t) for t in FEED_TERMS[:4]), str(FEED_TERMS[:4]))
         n_feed = page.locator("article.product-card").count()
         check("[feed] mostra produtos antes de pesquisar", n_feed >= 10, f"{n_feed} cartões")
         # no PC o feed rola dentro da sua caixa (como os resultados); no telemóvel rola a página
@@ -426,19 +445,35 @@ with sync_playwright() as pw:
         for _ in range(8):
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)"); page.wait_for_timeout(1200)
         n_inf = page.locator("article.product-card").count()
-        check("[feed] scroll infinito passa de 4 páginas por termo (troca de termos)", n_inf > 160, f"{n_inf} cartões; termos {sorted(set(FEED_TERMS))[:8]}")
+        check("[feed] scroll infinito troca de termos", n_inf > 130 and len(set(FEED_TERMS)) > 4, f"{n_inf} cartões; {len(set(FEED_TERMS))} termos")
         check("[feed] rola com a página (sem caixa própria)", page.locator("section[aria-labelledby=para-ti] .results-scroll").count() == 0)
         ctx.close()
-        # as pesquisas vêm da CONTA (servidor), não do dispositivo
+        # o feed é aleatório, não segue as pesquisas da conta (para incentivar a pesquisar)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, recent=["ténis jordan"]); page = ctx.new_page()
         FEED_TERMS.clear()
         page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
-        check("[feed] com histórico passa a 'Para ti'", page.locator("#para-ti").inner_text().strip().lower() == "para ti", page.locator("#para-ti").inner_text())
-        check("[feed] usa a pesquisa da pessoa", "ténis jordan" in FEED_TERMS, str(FEED_TERMS[:5]))
-        page.get_by_role("button", name="ténis jordan", exact=True).click()
+        check("[feed] não usa o histórico da conta", "ténis jordan" not in FEED_TERMS, str(FEED_TERMS[:5]))
+        chip = page.locator("section[aria-labelledby=para-ti] button.rounded-full").first
+        chip_txt = chip.inner_text().strip()
+        chip.click()
         page.wait_for_url("**/pesquisa?q=*", timeout=30000)
-        check("[feed] tocar num termo faz a pesquisa", "q=t%C3%A9nis+jordan" in page.url or "q=t%C3%A9nis%20jordan" in page.url or "ténis" in page.url, page.url)
+        from urllib.parse import unquote_plus as _uq
+        check("[feed] tocar num termo faz a pesquisa (em português)", chip_txt.lower() in _uq(page.url).lower(), f"{chip_txt} → {page.url}")
         ctx.close()
+    # Regressão: página com menos de 10 produtos mas com mais páginas (cartões que não são produtos)
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="pro")
+        page = ctx.new_page(); SENT_PAGES.clear()
+        page.goto(BASE + "/pesquisa?q=poucos&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(3000)
+        pag = page.locator('nav[aria-label="Páginas de resultados"]')
+        check("[páginas] com 8 produtos por página continua a haver página 2", pag.count() == 1 and pag.locator('button:text-is("2")').count() == 1, f"{page.locator('article.product-card').count()} cartões")
+        later = [x for x in SENT_PAGES if x[1] > 1]
+        check("[páginas] páginas seguintes reutilizam a pesquisa em chinês assinada", bool(later) and all(x[2] == "测试 poucos" and x[3] for x in later), str(later[:3]))
+        if pag.count():
+            pag.locator('button:text-is("2")').click(); page.wait_for_timeout(1500)
+            check("[páginas] página 2 abre com produtos", page.locator("article.product-card").count() >= 8 and pag.locator("[aria-current=page]").inner_text().strip() == "2")
+        ctx.close()
+
     # Plano Grátis: cadeados nas funções Pro; Pro: painel de IA
     if MOCK:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="free")

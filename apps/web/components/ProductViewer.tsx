@@ -5,6 +5,7 @@
  * já traduzidos no servidor. Enquanto carrega, mostra o que o cartão já sabe.
  */
 import { ProAiPanel } from "./ProAiPanel";
+import { StoreDrawer, type StoreRequest } from "./StoreDrawer";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatCny, toEur, isHttps, xianyuItemUrl, type Product, type ProductDetail, type ProductDetailResponse } from "@community/shared";
@@ -13,11 +14,14 @@ import { productBadges, BADGE_TONE } from "@/lib/badges";
 import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
-import { useAccount } from "./Account";
+import { isPro, useAccount } from "./Account";
 import { IconCart, IconChevron, IconClose, IconExternal, IconHeart, IconLink } from "./icons";
 
 const Ctx = createContext<(p: Product) => void>(() => {});
 export const useProductViewer = () => useContext(Ctx);
+const StoreCtx = createContext<(r: StoreRequest) => void>(() => {});
+/** Abre a loja do vendedor (Pro). */
+export const useSellerStore = () => useContext(StoreCtx);
 
 export function ProductViewerProvider({ children }: { children: ReactNode }) {
   const [product, setProduct] = useState<Product | null>(null);
@@ -28,7 +32,8 @@ export function ProductViewerProvider({ children }: { children: ReactNode }) {
     getRate().then((r) => setRate(r.rate));
   }, []);
 
-  const { user, gate } = useAccount();
+  const { user, quota, gate } = useAccount();
+  const [store, setStore] = useState<StoreRequest | null>(null);
   const open = useCallback((p: Product) => {
     // ver o detalhe exige conta
     if (!user) {
@@ -62,10 +67,25 @@ export function ProductViewerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
+  const openStore = useCallback(
+    (r: StoreRequest) => {
+      if (!user) return gate("product");
+      if (!isPro(quota)) return gate("pro-shops");
+      // a loja abre por baixo da janela do produto: fecha-a para a loja ficar visível
+      if (product) close();
+      setStore(r);
+    },
+    [user, quota, gate, product, close]
+  );
+  const closeStore = useCallback(() => setStore(null), []);
+
   return (
     <Ctx.Provider value={open}>
-      {children}
-      <AnimatePresence>{product && <ProductModal key={`${product.marketplace}-${product.id}`} product={product} rate={rate} onClose={close} />}</AnimatePresence>
+      <StoreCtx.Provider value={openStore}>
+        {children}
+        <AnimatePresence>{store && <StoreDrawer key={store.userId || store.itemId} req={store} rate={rate} onClose={closeStore} />}</AnimatePresence>
+        <AnimatePresence>{product && <ProductModal key={`${product.marketplace}-${product.id}`} product={product} rate={rate} onClose={close} />}</AnimatePresence>
+      </StoreCtx.Provider>
     </Ctx.Provider>
   );
 }
@@ -423,6 +443,8 @@ function GalleryArrow({ dir, disabled, onClick }: { dir: "left" | "right"; disab
 }
 
 function SellerCard({ seller, location }: { seller: NonNullable<ProductDetail["seller"]>; location?: string }) {
+  const openStore = useSellerStore();
+  const { quota } = useAccount();
   const years = seller.regDays ? Math.floor(seller.regDays / 365) : null;
   const stats = [
     seller.soldCount != null && { v: seller.soldCount.toLocaleString("pt-PT"), l: "vendas" },
@@ -462,6 +484,25 @@ function SellerCard({ seller, location }: { seller: NonNullable<ProductDetail["s
             </div>
           ))}
         </dl>
+      )}
+      {seller.userId && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => openStore({ userId: seller.userId, nick: seller.nick, avatar: seller.avatar })}
+            className="btn btn-primary flex-1 px-3 py-2 text-sm"
+          >
+            Ver loja do vendedor{isPro(quota) ? "" : " 🔒"}
+          </button>
+          <a
+            href={`https://www.goofish.com/personal?userId=${seller.userId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-ghost px-3 py-2 text-sm"
+          >
+            Abrir no Xianyu
+          </a>
+        </div>
       )}
     </section>
   );

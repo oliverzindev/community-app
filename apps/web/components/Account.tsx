@@ -46,7 +46,7 @@ export const PLANS = [
     perks: [
       "10 pesquisas por dia",
       "Pesquisa por foto",
-      "Filtros Melhores lojas e Vendedor confiável",
+      "Lojas dos vendedores e filtros de lojas",
       "Todas as páginas, com troca instantânea",
       "IA: preço final até casa (frete + IVA)",
       "IA: análise de risco do anúncio",
@@ -101,7 +101,7 @@ const TITLES: Record<GateReason, { title: string; text: string }> = {
   product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
   limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e as funções de IA." },
   "pro-photo": { title: "Pesquisa por foto é Pro", text: "Tira uma foto ou carrega uma imagem e encontramos o produto no Xianyu. Disponível no plano Pro." },
-  "pro-shops": { title: "Filtros de lojas são Pro", text: "Vê só as melhores lojas e os vendedores confiáveis. Disponível no plano Pro." },
+  "pro-shops": { title: "Lojas e filtros de lojas são Pro", text: "Abre a loja completa de cada vendedor e filtra por melhores lojas e vendedores confiáveis. Disponível no plano Pro." },
   "pro-pages": { title: "Mais páginas no Pro", text: "No Grátis vês as 2 primeiras páginas de cada pesquisa. No Pro vês todas, com troca instantânea." },
   "pro-ai": { title: "Funções de IA são Pro", text: "Preço final até casa (frete + IVA) e análise de risco de cada anúncio. Disponível no plano Pro." }
 };
