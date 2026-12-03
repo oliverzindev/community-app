@@ -103,6 +103,8 @@ Ficheiros principais:
 
 ## 7. IA do Pro (`/api/ia/produto?id=`)
 
+> **Estado (3 dez 2026): DESLIGADA, aparece "Em breve".** Para não gastar com a API do Gemini. Interruptor em `lib/features.ts`: para ligar, pôr `NEXT_PUBLIC_AI_ENABLED=1` no Vercel e fazer novo deploy (e ativar faturação no Gemini, senão dá erro 429). Os testes da IA só correm com essa variável a 1.
+
 1. Gemini lê o anúncio (título, descrição original e traduzida, vendedor) e devolve: risco (baixo/médio/alto),
    resumo, estado real, alertas, pontos positivos, **peso com embalagem**, **medidas da caixa (cm)**,
    tipo para alfândega e **categoria HipoBuy**.

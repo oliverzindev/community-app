@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
 MOCK = "--mock-search" in sys.argv
+AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") == "1"  # IA "em breve" quando desligada
 OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
 os.makedirs(OUT, exist_ok=True)
 
@@ -521,13 +522,25 @@ with sync_playwright() as pw:
         check("[grátis] página 3 abre janela Pro", page.locator('[role=dialog]').count() == 1 and "mais páginas no pro" in page.locator('[role=dialog]').inner_text().lower())
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
         page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
-        check("[grátis] produto mostra IA Pro bloqueada", page.get_by_text("Desbloquear com o Pro").count() == 1)
+        if AI_ON:
+            check("[grátis] produto mostra IA Pro bloqueada", page.get_by_text("Desbloquear com o Pro").count() == 1)
+        else:
+            ia = page.locator("section[aria-labelledby=ia-pro]")
+            check("[grátis] IA aparece como 'Em breve'", ia.count() == 1 and "Em breve" in ia.inner_text() and page.get_by_text("Desbloquear com o Pro").count() == 0)
         ctx.close()
 
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="pro")
         page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
         check("[pro] sem cadeados", page.get_by_text("🔒").count() == 0)
         page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
+        if not AI_ON:
+            ia = page.locator("section[aria-labelledby=ia-pro]")
+            check("[pro] IA aparece como 'Em breve', sem botão", ia.count() == 1 and "Em breve" in ia.inner_text() and page.get_by_role("button", name="Analisar com IA").count() == 0)
+            page.screenshot(path=f"{OUT}/pro_ia_em_breve.png")
+            ctx.close(); browser.close()
+            fails = [r for r in results if not r[1]]
+            print(f"\n{len(results) - len(fails)}/{len(results)} verificações passaram")
+            sys.exit(1 if fails else 0)
         page.get_by_role("button", name="Analisar com IA").click()
         page.wait_for_selector("text=Preço final até Portugal", timeout=10000)
         txt = page.locator("section[aria-labelledby=ia-pro]").inner_text()

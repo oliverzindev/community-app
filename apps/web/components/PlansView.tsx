@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { PlanCards, periodo, useAccount } from "./Account";
+import { AI_ENABLED } from "@/lib/features";
 
 const FAQ: [string, string][] = [
   ["O que conta como pesquisa?", "Cada pesquisa nova, por texto ou por foto. Mudar de página nos resultados da mesma pesquisa não gasta nada."],
   ["Quando voltam as pesquisas?", "No Grátis, à segunda-feira (6 por semana). No Pro, todos os dias à meia-noite (10 por dia). Hora de Lisboa."],
-  ["O que faz a IA do Pro?", "Em cada produto estima o preço final até tua casa (produto + frete HipoBuy + IVA) e analisa o anúncio: estado real, sinais de alerta e confiança no vendedor."],
+  ["O que faz a IA do Pro?", (AI_ENABLED ? "" : "Chega em breve. ") + "Em cada produto vai estimar o preço final até tua casa (produto + frete HipoBuy + IVA) e analisar o anúncio: estado real, sinais de alerta e confiança no vendedor."],
   ["Preciso de conta para ver produtos?", "Podes ver o site e o feed sem conta. Para abrir um produto e pesquisar, entra ou cria conta grátis."],
   ["Como passo para o Pro?", "O pagamento com cartão chega em breve. Até lá, fala connosco pelo Suporte."]
 ];

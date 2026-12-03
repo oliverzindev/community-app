@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { AccountQuota } from "@community/shared";
 import { createClient } from "@/lib/supabase/client";
+import { AI_ENABLED } from "@/lib/features";
 
 export type GateReason = "search" | "photo" | "product" | "limit" | "pro-photo" | "pro-shops" | "pro-pages" | "pro-ai";
 interface AccountUser {
@@ -48,8 +49,8 @@ export const PLANS = [
       "Pesquisa por foto",
       "Lojas dos vendedores e filtros de lojas",
       "Todas as páginas, com troca instantânea",
-      "IA: preço final até casa (frete + IVA)",
-      "IA: análise de risco do anúncio",
+      AI_ENABLED ? "IA: preço final até casa (frete + IVA)" : "IA: preço final até casa (em breve)",
+      AI_ENABLED ? "IA: análise de risco do anúncio" : "IA: análise de risco do anúncio (em breve)",
       "Tudo o resto sem limite"
     ]
   }
@@ -99,7 +100,7 @@ const TITLES: Record<GateReason, { title: string; text: string }> = {
   search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 6 pesquisas por semana no plano Grátis." },
   photo: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. A pesquisa por foto faz parte do plano Pro." },
   product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
-  limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e as funções de IA." },
+  limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e todas as páginas de resultados." },
   "pro-photo": { title: "Pesquisa por foto é Pro", text: "Tira uma foto ou carrega uma imagem e encontramos o produto no Xianyu. Disponível no plano Pro." },
   "pro-shops": { title: "Lojas e filtros de lojas são Pro", text: "Abre a loja completa de cada vendedor e filtra por melhores lojas e vendedores confiáveis. Disponível no plano Pro." },
   "pro-pages": { title: "Mais páginas no Pro", text: "No Grátis vês as 2 primeiras páginas de cada pesquisa. No Pro vês todas, com troca instantânea." },

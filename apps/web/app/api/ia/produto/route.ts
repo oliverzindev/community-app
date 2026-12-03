@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { currentUser, userIsPro } from "@/lib/server/account";
+import { AI_ENABLED } from "@/lib/features";
 import { getXianyuDetail } from "@/lib/server/product-detail";
 import { aiForProduct } from "@/lib/server/ai-product";
 
@@ -15,6 +16,8 @@ export const maxDuration = 60;
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 
 export async function GET(req: Request) {
+  // IA em breve: não chama o Gemini (nem gasta API) enquanto estiver desligada
+  if (!AI_ENABLED) return json({ ok: false, code: "EM_BREVE", error: "A IA chega em breve." }, 503);
   const id = new URL(req.url).searchParams.get("id") || "";
   if (!/^\d{6,}$/.test(id)) return json({ ok: false, code: "BAD_ID", error: "Identificador de produto inválido." }, 400);
   const { supabase, user } = await currentUser();

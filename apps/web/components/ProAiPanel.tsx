@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { isPro, useAccount } from "./Account";
+import { AI_ENABLED } from "@/lib/features";
 
 type Risco = "baixo" | "medio" | "alto";
 interface Line {
@@ -40,6 +41,7 @@ const RISCO: Record<Risco, { label: string; cls: string; dot: string }> = {
   alto: { label: "Risco alto", cls: "border-rose-500/40 bg-rose-500/10 text-rose-300", dot: "bg-rose-400" }
 };
 
+
 /** Painel "IA Pro" no detalhe do produto: preço final até casa e análise de risco. */
 export function ProAiPanel({ productId }: { productId: string }) {
   const { ready, user, quota, gate } = useAccount();
@@ -64,6 +66,22 @@ export function ProAiPanel({ productId }: { productId: string }) {
   }
 
   if (!ready || !user) return null;
+
+  if (!AI_ENABLED)
+    return (
+      <section aria-labelledby="ia-pro" className="relative overflow-hidden rounded-2xl border border-royal/40 bg-gradient-to-br from-[#14204d]/80 to-[#0d1430]/80 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="ia-pro" className="flex items-center gap-2 font-display text-base font-bold text-white">
+            <span aria-hidden className="text-brand-300">✦</span> IA Pro
+          </h3>
+          <span className="rounded-full bg-royal/25 px-2 py-0.5 text-[11px] font-bold text-brand-200">Em breve</span>
+        </div>
+        <ul className="mt-2 space-y-1 text-sm text-muted">
+          <li>• Preço final até tua casa: produto + frete HipoBuy + IVA</li>
+          <li>• Análise de risco do anúncio e do vendedor</li>
+        </ul>
+      </section>
+    );
 
   return (
     <section aria-labelledby="ia-pro" className="relative overflow-hidden rounded-2xl border border-royal/40 bg-gradient-to-br from-[#14204d]/80 to-[#0d1430]/80 p-4">
