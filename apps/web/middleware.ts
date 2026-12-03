@@ -3,14 +3,26 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, supabaseReady } from "@/lib/supabase/config";
 
 /*
- * Renova a sessão do Supabase a cada pedido (não bloqueia nada — o site é
- * aberto; o login é opcional). Se o Supabase ainda não estiver configurado,
- * não faz nada.
+ * 1) Renova a sessão do Supabase a cada pedido (o site é aberto; o login é opcional).
+ * 2) Camada extra para a área de admin: /admin e /api/admin/* só passam com sessão de um admin;
+ *    para os outros respondem 404, como se não existissem.
+ *
+ * Isto é uma barreira a mais, não a única: cada rota volta a verificar a conta e o plano no servidor,
+ * e a base de dados (RLS + funções com is_admin) recusa sozinha quem não tem permissão.
  */
-export async function middleware(req: NextRequest) {
-  if (!supabaseReady) return NextResponse.next();
+const isAdminPath = (p: string) => p === "/admin" || p.startsWith("/admin/") || p.startsWith("/api/admin");
 
-  let res = NextResponse.next({ request: req });
+function notFound(req: NextRequest) {
+  if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ ok: false }, { status: 404 });
+  // reescreve para um caminho que não existe: mostra a página 404 normal do site, com estado 404
+  return NextResponse.rewrite(new URL("/__nao-existe", req.url), { status: 404 });
+}
+
+export async function middleware(req: NextRequest) {
+  const adminArea = isAdminPath(req.nextUrl.pathname);
+  if (!supabaseReady) return adminArea ? notFound(req) : NextResponse.next();
+
+  const res = NextResponse.next({ request: req });
   const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
@@ -21,7 +33,17 @@ export async function middleware(req: NextRequest) {
       }
     }
   });
-  await supabase.auth.getUser();
+  const {
+    data: { user }
+  } = await supabase.auth.getUser();
+
+  if (adminArea) {
+    if (!user) return notFound(req);
+    const { data: admin, error } = await supabase.rpc("is_admin");
+    // "não é admin" → 404 à porta; se a verificação falhar (rede), deixa passar: a página e a API
+    // voltam a confirmar o admin no servidor, por isso nunca abre a quem não deve
+    if (!error && admin !== true) return notFound(req);
+  }
   return res;
 }
 
