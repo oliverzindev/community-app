@@ -175,20 +175,21 @@ with sync_playwright() as pw:
         check(f"[{vp}] botão HipoBuy direto com convite", href and "hipobuy.com/product/" in href and "inviteCode=F9WKIDYKC" in href, href)
         if MOCK:
             check(f"[{vp}] 1.ª página tem 30 produtos (3 páginas da API)", n1 == 30, f"{n1} cartões")
-        pag = page.locator('nav[aria-label="Páginas de resultados"]')
-        check(f"[{vp}] mostra a paginação", pag.count() == 1)
-        if pag.count():
-            t1 = page.locator("article.product-card h3").first.inner_text()
-            pag.locator('button:text-is("2")').click()
-            page.wait_for_function("document.querySelector('nav[aria-label=\"Páginas de resultados\"] [aria-current=page]')?.textContent.trim()==='2'", timeout=60000)
-            page.wait_for_timeout(700)
-            t2 = page.locator("article.product-card h3").first.inner_text()
-            n2 = page.locator("article.product-card").count()
-            check(f"[{vp}] página 2 mostra outros produtos", t2 != t1 and n2 >= 1, f"{t1[:30]!r} → {t2[:30]!r} ({n2})")
-            if MOCK:
-                check(f"[{vp}] página 2 vem das páginas 4–6 da API", "4-0" in t2, t2[:60])
-            pag.locator('button:text-is("1")').click(); page.wait_for_timeout(700)
-            check(f"[{vp}] voltar à página 1 repõe os produtos", page.locator("article.product-card h3").first.inner_text() == t1)
+        # scroll infinito: ao descer chegam mais produtos, sem caixa com scroll própria
+        check(f"[{vp}] sem paginação numerada", page.locator('nav[aria-label="Páginas de resultados"]').count() == 0)
+        inner = page.evaluate("[...document.querySelectorAll('main *')].filter(e => ['auto','scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20 && e.querySelector('article.product-card')).length")
+        check(f"[{vp}] produtos sem caixa de scroll própria (scroll da página)", inner == 0, f"{inner} caixas")
+        t1 = page.locator("article.product-card h3").first.inner_text()
+        for _ in range(8):
+            page.evaluate("window.scrollBy(0, 4000)"); page.wait_for_timeout(500)
+            if page.locator("article.product-card").count() > n1: break
+        page.wait_for_timeout(800)
+        n2 = page.locator("article.product-card").count()
+        check(f"[{vp}] ao descer carrega mais produtos", n2 > n1, f"{n1} → {n2}")
+        if MOCK:
+            check(f"[{vp}] o bloco seguinte vem das páginas 4–6 da API", n2 == 60 and "4-0" in page.locator("article.product-card h3").nth(30).inner_text(), f"{n2}")
+        check(f"[{vp}] os primeiros produtos continuam lá", page.locator("article.product-card h3").first.inner_text() == t1)
+        page.evaluate("window.scrollTo(0, 0)"); page.wait_for_timeout(300)
         if vp == "desktop":
             page.screenshot(path=f"{OUT}/desktop_resultados.png")
         first_title = page.locator("article.product-card h3").first.inner_text()
@@ -380,22 +381,31 @@ with sync_playwright() as pw:
 
     # Conta obrigatória para pesquisar / ver produtos; limite do plano
     if MOCK:
-        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, logged=False); page = ctx.new_page()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, logged=False, providers=["google", "discord"]); page = ctx.new_page()
         sreqs = []; page.on("request", lambda r: r.url.endswith("/api/search") and sreqs.append(1))
         page.goto(BASE + "/", wait_until="networkidle")
         page.get_by_label("Pesquisar produto").first.fill("iphone"); page.get_by_label("Pesquisar produto").first.press("Enter"); page.wait_for_timeout(1200)
         dlg = page.get_by_role("dialog")
-        check("[conta] sem sessão, pesquisar abre a janela de conta", dlg.count() == 1 and "Cria a tua conta para pesquisar".lower() in dlg.inner_text().lower(), dlg.inner_text()[:80] if dlg.count() else "sem janela")
-        check("[conta] a janela mostra os planos Grátis e Pro", dlg.count() == 1 and "19,90" in dlg.inner_text() and "6 pesquisas por semana" in dlg.inner_text())
+        check("[conta] sem sessão, pesquisar abre a janela de login", dlg.count() == 1 and "entra para pesquisar" in dlg.inner_text().lower(), dlg.inner_text()[:80] if dlg.count() else "sem janela")
+        check("[conta] a janela tem Google e Discord", dlg.count() == 1 and dlg.get_by_role("button", name="Continuar com Google").count() == 1 and dlg.get_by_role("button", name="Continuar com Discord").count() == 1)
         check("[conta] sem sessão não chama a API de pesquisa", len(sreqs) == 0, f"{len(sreqs)} pedidos")
-        href = dlg.get_by_role("link", name="Criar conta grátis").get_attribute("href") if dlg.count() else ""
-        check("[conta] 'Criar conta grátis' leva ao registo e volta depois", (href or "").startswith("/registo?next="), href)
+        href = dlg.get_by_role("link", name="criar conta").get_attribute("href") if dlg.count() else ""
+        check("[conta] 'criar conta' por email leva ao registo e volta depois", (href or "").startswith("/registo?next="), href)
         page.keyboard.press("Escape"); page.wait_for_timeout(500)
         check("[conta] Esc fecha a janela", page.get_by_role("dialog").count() == 0)
         page.wait_for_selector("article.product-card", timeout=30000)
         page.locator("article.product-card").first.get_by_role("button", name=re.compile("Ver detalhes", re.I)).first.click(); page.wait_for_timeout(1000)
         dlg = page.get_by_role("dialog")
         check("[conta] clicar num produto do feed pede login", dlg.count() == 1 and "Entra para ver este produto".lower() in dlg.inner_text().lower(), dlg.inner_text()[:60] if dlg.count() else "sem janela")
+        page.keyboard.press("Escape"); page.wait_for_timeout(500)
+        popups = []; ctx.on("page", lambda pg: popups.append(pg))
+        page.locator('article.product-card a:has-text("HipoBuy")').first.click(); page.wait_for_timeout(900)
+        dlg = page.get_by_role("dialog")
+        check("[conta] sem sessão, o botão HipoBuy pede login e não abre a HipoBuy", dlg.count() == 1 and "entra para continuar" in dlg.inner_text().lower() and not popups, f"{len(popups)} separadores")
+        page.keyboard.press("Escape"); page.wait_for_timeout(500)
+        page.locator('article.product-card button[aria-label="Guardar nos favoritos"]').first.click(); page.wait_for_timeout(600)
+        check("[conta] sem sessão, favoritar pede login", page.get_by_role("dialog").count() == 1)
+        page.keyboard.press("Escape"); page.wait_for_timeout(500)
         page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1200)
         check("[conta] abrir /pesquisa?q= sem sessão pede conta e não pesquisa", page.get_by_role("dialog").count() == 1 and len(sreqs) == 0)
         ctx.close()
@@ -492,13 +502,13 @@ with sync_playwright() as pw:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="pro")
         page = ctx.new_page(); SENT_PAGES.clear()
         page.goto(BASE + "/pesquisa?q=poucos&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(3000)
-        pag = page.locator('nav[aria-label="Páginas de resultados"]')
-        check("[páginas] com 8 produtos por página continua a haver página 2", pag.count() == 1 and pag.locator('button:text-is("2")').count() == 1, f"{page.locator('article.product-card').count()} cartões")
+        n = page.locator("article.product-card").count()
         later = [x for x in SENT_PAGES if x[1] > 1]
         check("[páginas] páginas seguintes reutilizam a pesquisa em chinês assinada", bool(later) and all(x[2] == "测试 poucos" and x[3] for x in later), str(later[:3]))
-        if pag.count():
-            pag.locator('button:text-is("2")').click(); page.wait_for_timeout(1500)
-            check("[páginas] página 2 abre com produtos", page.locator("article.product-card").count() >= 8 and pag.locator("[aria-current=page]").inner_text().strip() == "2")
+        for _ in range(8):
+            page.evaluate("window.scrollBy(0, 4000)"); page.wait_for_timeout(500)
+            if page.locator("article.product-card").count() > n: break
+        check("[páginas] com 8 produtos por página da API, ao descer continuam a chegar mais", page.locator("article.product-card").count() > n >= 8, f"{n} → {page.locator('article.product-card').count()}")
         ctx.close()
 
     # Plano Grátis: cadeados nas funções Pro; Pro: painel de IA
@@ -514,13 +524,17 @@ with sync_playwright() as pw:
         page.get_by_text("Melhores lojas", exact=True).first.click(); page.wait_for_timeout(400)
         check("[grátis] filtro de lojas abre janela Pro", page.locator('[role=dialog]').count() == 1 and "filtros de lojas são pro" in page.locator('[role=dialog]').inner_text().lower())
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
-        pag = page.locator('nav[aria-label="Páginas de resultados"]')
-        pag.locator('button:text-is("2")').click(); page.wait_for_timeout(1500)
-        nav3 = pag.locator("button", has_text="3")
-        check("[grátis] página 3 tem cadeado", nav3.count() >= 1 and "🔒" in nav3.first.inner_text())
-        nav3.first.click(); page.wait_for_timeout(400)
-        check("[grátis] página 3 abre janela Pro", page.locator('[role=dialog]').count() == 1 and "mais páginas no pro" in page.locator('[role=dialog]').inner_text().lower())
+        for _ in range(12):
+            page.evaluate("window.scrollBy(0, 5000)"); page.wait_for_timeout(500)
+            if page.get_by_role("button", name=re.compile("Ver mais com o Pro")).count(): break
+        page.wait_for_timeout(500)
+        nc = page.locator("article.product-card").count()
+        check("[grátis] desce até 60 produtos e depois mostra o convite Pro", nc == 60 and page.get_by_role("button", name=re.compile("Ver mais com o Pro")).count() == 1, f"{nc} cartões")
+        page.get_by_role("button", name=re.compile("Ver mais com o Pro")).click(); page.wait_for_timeout(400)
+        check("[grátis] convite abre janela Pro", page.locator('[role=dialog]').count() == 1 and "todos os resultados com o pro" in page.locator('[role=dialog]').inner_text().lower())
+        page.screenshot(path=f"{OUT}/gratis_limite_scroll.png")
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
+        page.evaluate("window.scrollTo(0, 0)"); page.wait_for_timeout(300)
         page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
         if AI_ON:
             check("[grátis] produto mostra IA Pro bloqueada", page.get_by_text("Desbloquear com o Pro").count() == 1)

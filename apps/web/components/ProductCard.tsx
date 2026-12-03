@@ -6,6 +6,7 @@ import { hipobuyUrl, productShareUrl } from "@/lib/hipobuy";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { useToast } from "./Toast";
 import { useProductViewer } from "./ProductViewer";
+import { useAccount } from "./Account";
 import { productBadges, BADGE_TONE } from "@/lib/badges";
 import { IconHeart, IconLink, IconCart } from "./icons";
 
@@ -15,6 +16,14 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const reduce = useReducedMotion();
   const toast = useToast();
   const openDetail = useProductViewer();
+  const { user, gate } = useAccount();
+  // sem sessão, qualquer ação no cartão pede login
+  const precisaLogin = (e?: React.SyntheticEvent) => {
+    if (user) return false;
+    e?.preventDefault();
+    gate("login");
+    return true;
+  };
   useEffect(() => {
     const sync = () => setFav(isFavorite(product.id));
     sync();
@@ -30,6 +39,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   const directUrl = hipobuyUrl(product.id, product.marketplace);
 
   async function copyLink() {
+    if (precisaLogin()) return;
     try {
       await navigator.clipboard.writeText(productShareUrl(product));
       toast("Link do produto copiado ✓ — podes partilhá-lo com quem quiseres");
@@ -78,6 +88,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         <span className="chip absolute left-2 top-2 bg-navy/80 capitalize backdrop-blur">{product.marketplace}</span>
         <button
           onClick={() => {
+            if (precisaLogin()) return;
             const now = toggleFavorite(product);
             setFav(now);
             toast(now ? "Guardado nos favoritos ★" : "Removido dos favoritos");
@@ -153,7 +164,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
         <div className="mt-auto flex gap-1.5 pt-1.5">
           {/* Botão principal: abre o produto DIRETO na HipoBuy (com código de convite).
               Usamos <a> para o navegador não bloquear como popup. */}
-          <a href={directUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary min-w-0 flex-1 px-2.5 py-2 text-xs">
+          <a href={directUrl} onClick={precisaLogin} target="_blank" rel="noopener noreferrer" className="btn btn-primary min-w-0 flex-1 px-2.5 py-2 text-xs">
             <IconCart size={15} /> HipoBuy
           </a>
           <button onClick={copyLink} aria-label="Copiar link" title="Copiar link" className="btn btn-ghost shrink-0 px-2.5 py-2"><IconLink size={15} /></button>

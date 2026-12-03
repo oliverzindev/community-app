@@ -5,8 +5,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { AccountQuota } from "@community/shared";
 import { createClient } from "@/lib/supabase/client";
 import { AI_ENABLED } from "@/lib/features";
+import { SocialButtons } from "./SocialLogin";
 
-export type GateReason = "search" | "photo" | "product" | "limit" | "pro-photo" | "pro-shops" | "pro-pages" | "pro-ai";
+export type GateReason = "login" | "search" | "photo" | "product" | "limit" | "pro-photo" | "pro-shops" | "pro-pages" | "pro-ai";
 interface AccountUser {
   id: string;
   email?: string;
@@ -40,18 +41,21 @@ export const useAccount = () => useContext(Ctx);
 export const PLANS = [
   {
     id: "free", name: "Grátis", price: "0 €", per: "", searches: 6,
-    perks: ["6 pesquisas por semana, por texto", "Primeiras 2 páginas de cada pesquisa", "Filtros básicos", "Preço do produto em euros", "Favoritos e histórico sem limite"]
+    tagline: "Para conhecer o site e fazer umas pesquisas por semana.",
+    perks: ["6 pesquisas por semana, por texto", "Os primeiros 60 produtos de cada pesquisa", "Filtros de preço e estado", "Preço do produto em euros", "Favoritos e histórico sem limite"]
   },
   {
     id: "pro", name: "Pro", price: "19,90 €", oldPrice: "24,90 €", per: "/mês", searches: 10,
+    tagline: "Para quem compra com frequência: encontras mais, mais depressa e com mais confiança.",
     perks: [
-      "10 pesquisas por dia",
-      "Pesquisa por foto",
-      "Lojas dos vendedores e filtros de lojas",
-      "Todas as páginas, com troca instantânea",
-      AI_ENABLED ? "IA: preço final até casa (frete + IVA)" : "IA: preço final até casa (em breve)",
-      AI_ENABLED ? "IA: análise de risco do anúncio" : "IA: análise de risco do anúncio (em breve)",
-      "Tudo o resto sem limite"
+      "10 pesquisas por dia, cerca de 300 por mês (no Grátis são 24)",
+      "Pesquisa por foto: tiras uma foto e encontramos o produto no Xianyu",
+      "Resultados sem limite: continuas a descer e os produtos seguintes já estão carregados",
+      "Loja completa de cada vendedor, para veres tudo o que ele vende",
+      "Filtro de melhores lojas e vendedores confiáveis",
+      AI_ENABLED ? "IA: preço final até casa, com frete HipoBuy e IVA" : "IA: preço final até casa, com frete HipoBuy e IVA (em breve)",
+      AI_ENABLED ? "IA: análise de risco do anúncio e do vendedor" : "IA: análise de risco do anúncio e do vendedor (em breve)",
+      "Tudo o que o Grátis tem"
     ]
   }
 ] as const;
@@ -97,15 +101,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 }
 
 const TITLES: Record<GateReason, { title: string; text: string }> = {
-  search: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. Tens 6 pesquisas por semana no plano Grátis." },
-  photo: { title: "Cria a tua conta para pesquisar", text: "É grátis e leva 1 minuto. A pesquisa por foto faz parte do plano Pro." },
-  product: { title: "Entra para ver este produto", text: "Os detalhes, fotos e especificações traduzidas estão disponíveis com conta. É grátis." },
-  limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e todas as páginas de resultados." },
+  login: { title: "Entra para continuar", text: "Para usar o site precisas de conta. É grátis e entras num clique com o Google ou o Discord." },
+  search: { title: "Entra para pesquisar", text: "É grátis e entras num clique com o Google ou o Discord. Tens 6 pesquisas por semana no plano Grátis." },
+  photo: { title: "Entra para pesquisar", text: "É grátis e entras num clique com o Google ou o Discord. A pesquisa por foto faz parte do plano Pro." },
+  product: { title: "Entra para ver este produto", text: "Detalhes, fotos, especificações traduzidas e o link para a HipoBuy ficam disponíveis com conta. É grátis e entras num clique." },
+  limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e todos os resultados de cada pesquisa." },
   "pro-photo": { title: "Pesquisa por foto é Pro", text: "Tira uma foto ou carrega uma imagem e encontramos o produto no Xianyu. Disponível no plano Pro." },
   "pro-shops": { title: "Lojas e filtros de lojas são Pro", text: "Abre a loja completa de cada vendedor e filtra por melhores lojas e vendedores confiáveis. Disponível no plano Pro." },
-  "pro-pages": { title: "Mais páginas no Pro", text: "No Grátis vês as 2 primeiras páginas de cada pesquisa. No Pro vês todas, com troca instantânea." },
+  "pro-pages": { title: "Vê todos os resultados com o Pro", text: "No Grátis vês os primeiros 60 produtos de cada pesquisa. No Pro continuas a descer sem limite e os seguintes já estão carregados." },
   "pro-ai": { title: "Funções de IA são Pro", text: "Preço final até casa (frete + IVA) e análise de risco de cada anúncio. Disponível no plano Pro." }
 };
+
+/** Motivos em que, sem sessão, a janela mostra só o login (sem os planos). */
+const LOGIN_REASONS: GateReason[] = ["login", "search", "photo", "product"];
 
 function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | null; user: AccountUser | null; quota: AccountQuota | null; onClose: () => void }) {
   const reduce = useReducedMotion();
@@ -158,7 +166,20 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
               </button>
             </div>
 
-            <PlanCards current={quota?.plan} className="mt-5" />
+            {/* sem sessão: o mais importante é entrar (Google / Discord); os planos ficam por baixo */}
+            {!user && (
+              <div className="mt-5">
+                <SocialButtons next={next} />
+                <p className="mt-3 text-center text-xs text-faint">
+                  Preferes email?{" "}
+                  <Link href={`/login?next=${q}`} onClick={onClose} className="font-semibold text-brand-300 hover:text-brand-200">Entrar</Link>
+                  {" "}ou{" "}
+                  <Link href={`/registo?next=${q}`} onClick={onClose} className="font-semibold text-brand-300 hover:text-brand-200">criar conta</Link>
+                </p>
+              </div>
+            )}
+
+            {(user || !LOGIN_REASONS.includes(reason)) && <PlanCards current={quota?.plan} className="mt-5" />}
 
             {quota && reason === "limit" && (
               <p className="mt-4 text-sm text-muted">
@@ -166,16 +187,7 @@ function AccountGate({ reason, user, quota, onClose }: { reason: GateReason | nu
               </p>
             )}
 
-            {!user ? (
-              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                <Link href={`/registo?next=${q}`} onClick={onClose} className="btn btn-primary flex-1 py-3 text-center">
-                  Criar conta grátis
-                </Link>
-                <Link href={`/login?next=${q}`} onClick={onClose} className="btn btn-ghost flex-1 py-3 text-center">
-                  Já tenho conta
-                </Link>
-              </div>
-            ) : (
+            {!user ? null : (
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 <button type="button" onClick={onClose} className="btn btn-ghost flex-1 py-3">
                   Fechar
@@ -225,6 +237,7 @@ function PlanBody({ plan: p, current, large }: { plan: Plan; current: boolean; l
         <span className={`font-display font-black text-ink ${large ? "text-4xl" : "text-2xl"}`}>{p.price}</span>
         <span className="text-sm text-muted">{p.per}</span>
       </p>
+      <p className="mt-2 text-sm text-ink/85">{p.tagline}</p>
       <ul className="mt-3 space-y-1.5 text-sm text-muted">
         {p.perks.map((k) => (
           <li key={k} className="flex gap-2">

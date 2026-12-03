@@ -2,12 +2,14 @@
 import Link from "next/link";
 import { PlanCards, periodo, useAccount } from "./Account";
 import { AI_ENABLED } from "@/lib/features";
+import { SocialButtons } from "./SocialLogin";
 
 const FAQ: [string, string][] = [
-  ["O que conta como pesquisa?", "Cada pesquisa nova, por texto ou por foto. Mudar de página nos resultados da mesma pesquisa não gasta nada."],
+  ["O que conta como pesquisa?", "Cada pesquisa nova, por texto ou por foto. Descer para ver mais produtos da mesma pesquisa não gasta nada."],
   ["Quando voltam as pesquisas?", "No Grátis, à segunda-feira (6 por semana). No Pro, todos os dias à meia-noite (10 por dia). Hora de Lisboa."],
   ["O que faz a IA do Pro?", (AI_ENABLED ? "" : "Chega em breve. ") + "Em cada produto vai estimar o preço final até tua casa (produto + frete HipoBuy + IVA) e analisar o anúncio: estado real, sinais de alerta e confiança no vendedor."],
-  ["Preciso de conta para ver produtos?", "Podes ver o site e o feed sem conta. Para abrir um produto e pesquisar, entra ou cria conta grátis."],
+  ["Preciso de conta?", "Sim, para pesquisar, abrir produtos ou ir para a HipoBuy. A conta é grátis e entras num clique com o Google ou o Discord."],
+  ["Qual é a diferença para o Grátis?", "O Grátis chega para experimentar. O Pro é para quem compra com frequência: 10 pesquisas por dia, pesquisa por foto, todos os resultados de cada pesquisa, a loja completa de cada vendedor e filtros para encontrar vendedores de confiança."],
   ["Como passo para o Pro?", "O pagamento com cartão chega em breve. Até lá, fala connosco pelo Suporte."]
 ];
 
@@ -19,9 +21,12 @@ export function PlansView() {
 
       <div className="mt-5 min-h-[52px]">
         {ready && !user && (
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Link href="/registo?next=/pesquisa" className="btn btn-primary flex-1 py-3 text-center">Criar conta grátis</Link>
-            <Link href="/login?next=/planos" className="btn btn-ghost flex-1 py-3 text-center">Já tenho conta</Link>
+          <div className="mx-auto max-w-md">
+            <SocialButtons next="/pesquisa" />
+            <p className="mt-3 text-center text-xs text-faint">
+              Preferes email? <Link href="/login?next=/planos" className="font-semibold text-brand-300">Entrar</Link> ou{" "}
+              <Link href="/registo?next=/pesquisa" className="font-semibold text-brand-300">criar conta</Link>
+            </p>
           </div>
         )}
         {ready && user && quota && (

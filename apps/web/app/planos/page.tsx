@@ -14,7 +14,7 @@ export default function PlanosPage() {
       <PageHeader
         title="Planos"
         icon={<IconPlans size={22} />}
-        description="Ver o site e o feed é livre. Para pesquisar no Xianyu (por texto ou por foto) precisas de conta."
+        description="A conta é grátis e entras num clique com o Google ou o Discord. O Pro é para quem compra com frequência."
       />
       <PlansView />
     </div>

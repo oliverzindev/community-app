@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   // Funções Pro: pesquisa por foto e páginas além da 2.ª página do site
   if ((kind === "photo" || page > FREE_MAX_API_PAGE) && !(await userIsPro(supabase)))
     return NextResponse.json(
-      { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês as 2 primeiras páginas. Passa para o Pro para ver todas." } as SearchResponse,
+      { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês os primeiros 60 produtos. Passa para o Pro para ver todos." } as SearchResponse,
       { status: 403 }
     );
 
