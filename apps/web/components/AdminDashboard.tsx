@@ -23,7 +23,7 @@ interface Stats {
 const fmtInt = (n: number) => new Intl.NumberFormat("pt-PT").format(n);
 const fmtEur = (n: number) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", minimumFractionDigits: 2 }).format(n);
 const fmtCny = (n: number) => `¥${Number(n).toFixed(2).replace(".", ",")}`;
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "sem dados");
 const fmtDay = (s: string) => new Date(s + "T12:00:00").toLocaleDateString("pt-PT", { day: "numeric", month: "short" });
 
 /** Barras de um só valor por dia (30 dias), com dica ao passar o rato. Uma série: sem legenda, o título diz o que é. */
@@ -180,15 +180,15 @@ export function AdminDashboard({ email }: { email: string }) {
                 {stats.recent.map((r, i) => (
                   <tr key={i} className="border-t border-line/60 align-top">
                     <td className="whitespace-nowrap px-4 py-2 text-muted">{fmtDate(r.created_at)}</td>
-                    <td className="max-w-[180px] truncate px-2 py-2 text-muted" title={r.email || ""}>{r.email || "—"}</td>
+                    <td className="max-w-[180px] truncate px-2 py-2 text-muted" title={r.email || ""}>{r.email || "sem email"}</td>
                     <td className="px-2 py-2 text-ink">
                       {r.q}
                       {r.kind === "photo" && <span className="ml-1.5 rounded bg-surface2 px-1 text-[10px] text-muted">foto</span>}
                       {!r.counted && <span className="ml-1.5 rounded bg-surface2 px-1 text-[10px] text-muted">pág. {r.page}</span>}
                       {r.q_zh && <span className="block text-xs text-faint" lang="zh">{r.q_zh}</span>}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums text-muted">{r.items ?? "—"}</td>
-                    <td className="px-4 py-2 text-right tabular-nums text-muted">{r.took_ms ? `${(r.took_ms / 1000).toFixed(1).replace(".", ",")} s` : "—"}</td>
+                    <td className="px-2 py-2 text-right tabular-nums text-muted">{r.items ?? "?"}</td>
+                    <td className="px-4 py-2 text-right tabular-nums text-muted">{r.took_ms ? `${(r.took_ms / 1000).toFixed(1).replace(".", ",")} s` : "?"}</td>
                   </tr>
                 ))}
               </tbody>

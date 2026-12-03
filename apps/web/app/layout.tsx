@@ -19,11 +19,11 @@ export const metadata: Metadata = {
     type: "website",
     locale: "pt_PT",
     siteName: BRAND.name,
-    title: `${BRAND.name} — ${BRAND.tagline}`,
+    title: `${BRAND.name}: ${BRAND.tagline}`,
     description: BRAND.description
   },
   twitter: { card: "summary", title: BRAND.name, description: BRAND.description },
-  title: { default: `${BRAND.name} — ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
+  title: { default: `${BRAND.name}: ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
   description: BRAND.description,
   applicationName: BRAND.name,
   manifest: "/manifest.webmanifest",

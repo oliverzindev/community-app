@@ -42,7 +42,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
     if (precisaLogin()) return;
     try {
       await navigator.clipboard.writeText(productShareUrl(product));
-      toast("Link do produto copiado ✓ — podes partilhá-lo com quem quiseres");
+      toast("Link do produto copiado. Podes partilhá-lo com quem quiseres");
     } catch {
       toast("Não foi possível copiar.", "err");
     }
@@ -124,7 +124,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
               </span>
             )}
             {product.inspection && (
-              <span title="验货宝 — inspeção oficial do Xianyu" className="shrink-0 whitespace-nowrap rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-200">
+              <span title="验货宝: inspeção oficial do Xianyu" className="shrink-0 whitespace-nowrap rounded-md bg-brand-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-brand-200">
                 Com inspeção
               </span>
             )}

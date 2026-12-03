@@ -165,7 +165,7 @@ export function ProductDetailBody({
                     <motion.img
                       key={uniqueImages[img]}
                       src={uniqueImages[img]}
-                      alt={`${title} — foto ${img + 1} de ${uniqueImages.length}`}
+                      alt={`${title}, foto ${img + 1} de ${uniqueImages.length}`}
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}

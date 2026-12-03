@@ -39,7 +39,7 @@ export default function ComoComprarPage() {
         <h3 className="flex items-center gap-2 font-semibold text-ink"><IconCheck size={18} className="text-brand-400" /> Bom saber</h3>
         <ul className="mt-3 space-y-2 text-sm text-muted">
           <li>Os preços na Community Rep são aproximados e não incluem portes nem a taxa de serviço do agente.</li>
-          <li>Os links apontam sempre para o anúncio original — não alteramos identificadores de produto.</li>
+          <li>Os links apontam sempre para o anúncio original. Não alteramos identificadores de produto.</li>
           <li>Confirma sempre o artigo com o vendedor (fotos/vídeo) antes de comprar.</li>
         </ul>
       </div>

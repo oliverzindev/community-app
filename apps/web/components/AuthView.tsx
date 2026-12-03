@@ -96,7 +96,7 @@ export function AuthView({ mode }: { mode: Mode }) {
           router.refresh();
         } else {
           setLoading(false);
-          setDone(`Conta criada. Enviámos um link de confirmação para ${email} — abre-o para ativar a conta (vê também o spam).`);
+          setDone(`Conta criada. Enviámos um link de confirmação para ${email}. Abre-o para ativar a conta (vê também o spam).`);
         }
       }
     } catch {

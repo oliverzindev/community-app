@@ -135,7 +135,7 @@ export async function hipobuyFreight(weightG: number, dim?: Dim | null, categori
         name,
         carrier,
         via: tipo.includes("air") && tipo.includes("land") ? "Avião + terra" : tipo.includes("land") ? "Terra" : "Avião",
-        days: x.minDeliveredDays && x.maxDeliveredDays ? `${x.minDeliveredDays}–${x.maxDeliveredDays} dias úteis` : "",
+        days: x.minDeliveredDays && x.maxDeliveredDays ? `${x.minDeliveredDays} a ${x.maxDeliveredDays} dias úteis` : "",
         shipEur: round2(price),
         originalEur: Number.isFinite(original) && original > price + 0.009 ? round2(original) : null,
         // 2 = Tax free, 6 = Prepaid Duty (impostos pagos pela linha); 5 = pagos pelo destinatário

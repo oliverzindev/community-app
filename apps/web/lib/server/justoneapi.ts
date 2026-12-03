@@ -63,7 +63,7 @@ async function joaGet(path: string, params: Record<string, string>, timeoutMs = 
   if (json && typeof json.code !== "undefined" && json.code !== 0) {
     const msg = String(json.message || "").toLowerCase();
     const quota = /quota|credit|balance|insufficient|not enough|余额|次数|free|trial|限额|欠费/.test(msg) || json.code === 1001 || json.code === 2001;
-    const e = new Error(quota ? "Sem créditos no JustOneAPI — carrega saldo no painel." : (json.message || `JustOneAPI code ${json.code}`));
+    const e = new Error(quota ? "Sem créditos no JustOneAPI. Carrega saldo no painel." : (json.message || `JustOneAPI code ${json.code}`));
     (e as any).code = quota ? "QUOTA" : "PROVIDER";
     throw e;
   }
