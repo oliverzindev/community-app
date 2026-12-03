@@ -121,7 +121,10 @@ Ficheiros principais:
 - SMTP próprio (Resend) antes de divulgar (o email do Supabase tem limite baixo por hora).
 - Login com Facebook (exige verificação na Meta).
 - Marcar o sócio como admin quando der o email.
-- Segurança: rate limiting, Turnstile no registo, cabeçalhos de segurança, monitorização.
+- Segurança: rate limiting, Turnstile no registo, monitorização. (Cabeçalhos de segurança já ativos em `next.config.mjs`;
+  `/_next/image` desligado — o site não usa next/image.)
+- **Atualizar Next.js 14 → 15.5 LTS** (o 14 já não recebe correções; ver avisos de out. 2026). Exige migração
+  (`cookies()`/`params` assíncronos) — fazer com calma e testes.
 - Markup "Final Price" ~2,5% da HipoBuy em artigos do Xianyu: à espera de mais exemplos.
 - A marca Google no ecrã de login só mostra "Community Rep" depois de verificar a marca no Google Cloud.
 
