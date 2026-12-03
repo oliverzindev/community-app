@@ -130,6 +130,7 @@ export function ProductDetailBody({
   const images = (item?.images.length ? item.images : [product.image, ...(product.images || [])]).filter(isHttps);
   const uniqueImages = [...new Set(images)];
   const title = item?.titlePt || product.titlePt || item?.title || product.title;
+  const [tituloAberto, setTituloAberto] = useState(false);
   const original = item?.title || product.title;
   const price = item?.priceCny ?? product.priceCny;
   const eur = toEur(price, rate);
@@ -215,8 +216,20 @@ export function ProductDetailBody({
                   {item && !item.available && <span className="chip border-rose-500/40 text-rose-300">Já vendido ou retirado</span>}
                   {item?.createdAt && <span className="text-xs text-faint">Publicado {timeAgo(item.createdAt)}</span>}
                 </div>
-                <h2 className="mt-3 font-display text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl">{title}</h2>
-                {original && original !== title && <p className="mt-1.5 text-sm text-faint" lang="zh">{original}</p>}
+                {/* título sempre curto (no Xianyu o título da pesquisa costuma ser a descrição inteira);
+                    toca para ver tudo. Assim a janela não muda de tamanho quando chegam os detalhes. */}
+                <h2
+                  onClick={() => setTituloAberto((v) => !v)}
+                  title={tituloAberto ? undefined : "Ver título completo"}
+                  className={`mt-3 cursor-pointer font-display text-lg font-bold leading-snug tracking-tight text-white sm:text-xl ${tituloAberto ? "" : "line-clamp-2"}`}
+                >
+                  {title}
+                </h2>
+                {original && original !== title && (
+                  <p className={`mt-1.5 text-sm text-faint ${tituloAberto ? "" : "line-clamp-1"}`} lang="zh">
+                    {original}
+                  </p>
+                )}
               </div>
 
               <div>

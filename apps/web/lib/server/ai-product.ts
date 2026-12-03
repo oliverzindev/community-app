@@ -272,7 +272,9 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
   const prompt = `${PROMPT}\n\nANÚNCIO:\n${anuncioTexto(item, itemEur)}`;
   for (const model of ordem.slice(0, 4)) {
     // raciocínio "low": a resposta não é cortada pelo raciocínio (antes vinha JSON incompleto e a análise desaparecia)
-    for (const thinking of [true, false]) {
+    let tentativas503 = 0;
+    for (let k = 0, modos = [true, false]; k < modos.length; k++) {
+      const thinking = modos[k];
       const left = 40_000 - (Date.now() - started);
       if (left < 4000) {
         fail("sem tempo");
@@ -294,6 +296,14 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
           signal: AbortSignal.timeout(left)
         });
         if (res.status === 400 && thinking) continue; // modelo sem thinkingLevel: repete sem ele
+        // 503/500 = modelo sobrecarregado (temporário): espera um pouco e tenta o mesmo modelo outra vez
+        if ((res.status === 503 || res.status === 500) && tentativas503 < 2 && 40_000 - (Date.now() - started) > 12_000) {
+          tentativas503++;
+          fail(`${model}: ${res.status} (a tentar de novo)`);
+          await new Promise((r) => setTimeout(r, 1500 * tentativas503));
+          k--; // repete o mesmo modo
+          continue;
+        }
         if (!res.ok) {
           const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 140);
           console.error("[ia] gemini", model, res.status, detail);
