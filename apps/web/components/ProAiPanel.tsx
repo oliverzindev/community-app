@@ -18,6 +18,7 @@ interface Line {
   volumetricoG: number | null;
 }
 interface Result {
+  aiError?: string;
   analysis: { risco: Risco; resumo: string; estado: string; alertas: string[]; positivos: string[]; pesoG: number; tipo: string } | null;
   cost: {
     itemEur: number;
@@ -113,7 +114,8 @@ export function ProAiPanel({ productId }: { productId: string }) {
       {pro && state.s === "ok" && state.data && <AiResult data={state.data} />}
       {pro && state.s === "ok" && state.data && !state.data.analysis && (
         <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
-          <p>A avaliação do anúncio não ficou pronta desta vez (a IA demorou demasiado).</p>
+          <p>A avaliação do anúncio não ficou pronta desta vez.</p>
+          {state.data.aiError && <p className="mt-1 break-words text-[11px] text-amber-200/70">Detalhe: {state.data.aiError}</p>}
           <button type="button" onClick={run} className="btn btn-ghost mt-2 text-sm">Avaliar de novo</button>
         </div>
       )}

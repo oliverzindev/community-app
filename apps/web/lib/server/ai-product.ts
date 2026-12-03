@@ -69,6 +69,8 @@ export interface FinalCost {
 }
 
 export interface AiProductResult {
+  /** porque é que a avaliação falhou (para diagnóstico), ex.: "gemini-2.5-flash: 429" */
+  aiError?: string;
   analysis: AiAnalysis | null;
   cost: FinalCost | null;
   at: number;
@@ -252,19 +254,30 @@ function parseJson(txt: string): any | null {
 const TIPOS: TipoAduaneiro[] = ["eletronica", "roupa", "calcado", "mala", "brinquedo", "cosmetica", "outro"];
 const strList = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim()).slice(0, 4) : []);
 
+let lastAiError = "";
 async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promise<AiAnalysis | null> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return null;
+  lastAiError = "";
+  const fail = (m: string) => {
+    lastAiError = lastAiError ? `${lastAiError}; ${m}` : m;
+  };
+  if (!key) {
+    fail("sem GEMINI_API_KEY");
+    return null;
+  }
   const models = await availableModels(key);
   // para a análise preferimos o Flash (mais cuidadoso) e caímos para o Lite
   const ordem = [...models.filter((m) => !/lite/.test(m)), ...models.filter((m) => /lite/.test(m))];
   const started = Date.now();
   const prompt = `${PROMPT}\n\nANÚNCIO:\n${anuncioTexto(item, itemEur)}`;
-  for (const model of ordem.slice(0, 3)) {
+  for (const model of ordem.slice(0, 4)) {
     // raciocínio "low": a resposta não é cortada pelo raciocínio (antes vinha JSON incompleto e a análise desaparecia)
     for (const thinking of [true, false]) {
       const left = 40_000 - (Date.now() - started);
-      if (left < 4000) return null;
+      if (left < 4000) {
+        fail("sem tempo");
+        return null;
+      }
       try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
@@ -282,14 +295,18 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
         });
         if (res.status === 400 && thinking) continue; // modelo sem thinkingLevel: repete sem ele
         if (!res.ok) {
-          console.error("[ia] gemini", model, res.status);
+          const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 140);
+          console.error("[ia] gemini", model, res.status, detail);
+          fail(`${model}: ${res.status}${thinking ? "" : " (sem raciocínio)"} ${detail.match(/"message":\s*"([^"]{0,90})/)?.[1] || ""}`.trim());
           break;
         }
         const j: any = await res.json();
         const txt = (j?.candidates?.[0]?.content?.parts || []).filter((p: any) => !p?.thought).map((p: any) => p?.text || "").join("");
         const o = parseJson(txt);
         if (!o) {
-          console.error("[ia] JSON inválido", model, j?.candidates?.[0]?.finishReason, txt.slice(0, 120));
+          const why = j?.candidates?.[0]?.finishReason || j?.promptFeedback?.blockReason || "vazio";
+          console.error("[ia] JSON inválido", model, why, txt.slice(0, 120));
+          fail(`${model}: resposta inválida (${why})`);
           break;
         }
         const risco: Risco = ["baixo", "medio", "alto"].includes(o?.risco) ? o.risco : "medio";
@@ -309,6 +326,7 @@ async function geminiAnalyse(item: ProductDetail, itemEur: number | null): Promi
         };
       } catch (e) {
         console.error("[ia] gemini", model, (e as Error).message);
+        fail(`${model}: ${(e as Error).name === "TimeoutError" ? "demorou demasiado" : (e as Error).message.slice(0, 60)}`);
         break; // tenta o próximo modelo
       }
     }
@@ -336,7 +354,7 @@ export async function aiForProduct(item: ProductDetail): Promise<AiProductResult
       console.error("[ia] frete HipoBuy", (e as Error).message);
     }
   }
-  const out: AiProductResult = { analysis, cost, at: Date.now() };
+  const out: AiProductResult = { analysis, cost, at: Date.now(), ...(analysis ? {} : { aiError: lastAiError || "sem resposta" }) };
   // só guarda quando a análise veio completa (senão, um erro passageiro ficava 6 h em cache)
   if (analysis) cache.set(item.id, out);
   if (cache.size > 500) cache.delete(cache.keys().next().value as string);
