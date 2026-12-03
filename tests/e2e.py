@@ -49,7 +49,7 @@ AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consis
                "bloqueadas": [{"name": "HIPO-SFF-DHL-PT-1", "carrier": "DHL", "motivo": "Não aceita este tipo de produto"}], "lines": [
                {"name": "PT AIR DHL-HIPO-EUCR1T", "carrier": "DHL", "via": "Avião + terra", "days": "10–16 dias úteis", "shipEur": 18.5, "originalEur": 21.2, "impostos": "incluidos", "impostosLabel": "Impostos pré-pagos", "impostosChegadaEur": 0, "totalEur": 118.5, "cobradoG": 600, "volumetricoG": 400},
                {"name": "PT LND DPD-XB1", "carrier": "DPD", "via": "Terra", "days": "25–30 dias úteis", "shipEur": 40.1, "originalEur": 53.0, "impostos": "incluidos", "impostosLabel": "Isento de impostos", "impostosChegadaEur": 0, "totalEur": 140.1, "cobradoG": 3000, "volumetricoG": 400}]}}
-def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None):
+def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None, billing=False, sub=None, sub_calls=None):
     ctx.route("https://img.test/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
     if not MOCK:
         return
@@ -74,13 +74,24 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
             store[uid] = [x for x in lst if x["id"] != i]
             return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
     ctx.route("**/api/favoritos**", fav_route)
+    def sub_route(r):
+        b = json.loads(r.request.post_data or "{}")
+        if sub_calls is not None: sub_calls.append(b.get("acao"))
+        if sub is not None and b.get("acao") in ("cancelar", "retomar"):
+            sub["cancel_at_period_end"] = b["acao"] == "cancelar"
+        return r.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+    ctx.route("**/api/assinatura", sub_route)
     me = {"user": {"id": uid, "email": "teste@cr.pt", "confirmed": True}, "quota": QUOTA if plan == "pro" else QUOTA_FREE, "recent": recent or []} if logged else {"user": None, "quota": None}
     ctx.route("**/api/ia/produto**", lambda r: r.fulfill(status=200 if plan == "pro" else 403, content_type="application/json",
               body=json.dumps(AI_MOCK if plan == "pro" else {"ok": False, "code": "PRO_REQUIRED", "error": "Pro"})))
     if providers is not None:
         ext = {k: (k in providers) for k in ["google", "facebook", "discord", "apple", "email"]}
         ctx.route("**/auth/v1/settings", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"external": ext})))
-    ctx.route("**/api/me", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(me)))
+    def me_route(r):
+        m = dict(me); m["billing"] = billing
+        if logged and sub is not None: m["sub"] = sub
+        return r.fulfill(status=200, content_type="application/json", body=json.dumps(m))
+    ctx.route("**/api/me", me_route)
     if limit_reached:
         lim = dict(QUOTA, used=10, remaining=0)
         ctx.route("**/api/search", lambda r: r.fulfill(status=402, content_type="application/json", body=json.dumps({"ok": False, "code": "LIMIT", "error": "Chegaste ao limite de pesquisas deste mês.", "quota": lim})))
@@ -399,6 +410,54 @@ with sync_playwright() as pw:
     page.wait_for_selector("text=Email ou palavra-passe errados", timeout=15000)
     check("[auth] Supabase responde e mostra credenciais erradas", True)
     ctx.close()
+
+    # Páginas legais
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); install_mocks(ctx)
+    page = ctx.new_page()
+    page.goto(BASE + "/termos", wait_until="networkidle"); t = page.inner_text("main")
+    check("[legal] termos: renovação automática, aviso 3 dias, 14 dias, cancelar", all(x in t for x in ["renova-se automaticamente", "3 dias antes", "14 dias", "Cancelar assinatura", "Livro de Reclamações"]))
+    page.goto(BASE + "/cookies", wait_until="networkidle")
+    check("[legal] página de cookies existe", "Política de cookies" in page.inner_text("main") and "estritamente necessários" in page.inner_text("main"))
+    page.goto(BASE + "/privacidade", wait_until="networkidle")
+    check("[legal] privacidade fala de Stripe e direitos", "Stripe" in page.inner_text("main") and "CNPD" in page.inner_text("main"))
+    ov = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    check("[legal] sem scroll horizontal no telemóvel", ov <= 1, f"{ov}px")
+    ctx.close()
+
+    # Subscrição: pagamentos desligados → "em breve"; ligados → assinar, cancelar, retomar, aviso de renovação
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, plan="free")
+        page = ctx.new_page(); page.goto(BASE + "/planos", wait_until="networkidle"); page.wait_for_timeout(500)
+        check("[stripe] desligado: Pro mostra 'em breve' e sem botão de assinar", page.get_by_text("Pagamento com cartão em breve.").count() >= 1 and page.get_by_role("button", name="Assinar o Pro").count() == 0)
+        ctx.close()
+        calls = []
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, plan="free", billing=True, sub_calls=calls)
+        page = ctx.new_page(); page.goto(BASE + "/planos", wait_until="networkidle"); page.wait_for_timeout(500)
+        page.get_by_role("button", name="Assinar o Pro").first.click(); page.wait_for_timeout(600)
+        check("[stripe] ligado: 'Assinar o Pro' pede a página de pagamento", calls == ["assinar"], str(calls))
+        ctx.close()
+        import datetime as _dt
+        soon = (_dt.datetime.utcnow() + _dt.timedelta(days=2)).isoformat() + "Z"
+        sub = {"status": "active", "renews_at": soon, "cancel_at_period_end": False, "first_paid_at": "2026-11-05T10:00:00Z"}
+        calls = []
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); install_mocks(ctx, plan="pro", billing=True, sub=sub, sub_calls=calls)
+        page = ctx.new_page(); page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_timeout(600)
+        check("[stripe] aviso de renovação aparece 3 dias antes", page.get_by_text(re.compile("A tua subscrição Pro renova")).count() == 1)
+        page.screenshot(path=f"{OUT}/aviso_renovacao.png")
+        page.goto(BASE + "/planos", wait_until="networkidle"); page.wait_for_timeout(600)
+        check("[stripe] painel mostra renovação automática", page.get_by_text(re.compile("Renova automaticamente")).count() == 1)
+        page.get_by_role("button", name="Cancelar assinatura").click(); page.wait_for_timeout(300)
+        page.get_by_role("button", name="Sim, cancelar").click(); page.wait_for_timeout(900)
+        check("[stripe] cancelar pede confirmação e cancela", calls == ["cancelar"] and page.get_by_text(re.compile("Cancelada. Tens o Pro até")).count() == 1, str(calls))
+        page.screenshot(path=f"{OUT}/subscricao_cancelada.png", full_page=False)
+        page.get_by_role("button", name="Retomar assinatura").click(); page.wait_for_timeout(900)
+        check("[stripe] retomar volta a ativar a renovação", calls[-1] == "retomar" and page.get_by_text(re.compile("Renova automaticamente")).count() == 1)
+        ctx.close()
+        later = (_dt.datetime.utcnow() + _dt.timedelta(days=20)).isoformat() + "Z"
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, plan="pro", billing=True, sub={"status": "active", "renews_at": later, "cancel_at_period_end": False, "first_paid_at": None})
+        page = ctx.new_page(); page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_timeout(600)
+        check("[stripe] sem aviso quando faltam mais de 3 dias", page.get_by_text(re.compile("A tua subscrição Pro renova")).count() == 0)
+        ctx.close()
 
     # Favoritos sempre da conta
     if MOCK:

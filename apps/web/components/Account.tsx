@@ -16,11 +16,21 @@ interface AccountUser {
   email?: string;
   confirmed?: boolean;
 }
+export interface Subscription {
+  status: string;
+  renews_at: string | null;
+  cancel_at_period_end: boolean;
+  first_paid_at: string | null;
+}
 interface AccountCtx {
   /** false até sabermos se há sessão (não abrir a janela de login antes disso) */
   ready: boolean;
   user: AccountUser | null;
   quota: AccountQuota | null;
+  /** Subscrição Pro paga (Stripe), se existir. */
+  sub: Subscription | null;
+  /** true quando os pagamentos estão ligados */
+  billing: boolean;
   /** Últimas pesquisas desta conta (vêm do servidor; iguais em todos os dispositivos). */
   recent: string[];
   refresh: () => Promise<void>;
@@ -34,6 +44,8 @@ const Ctx = createContext<AccountCtx>({
   user: null,
   quota: null,
   recent: [],
+  sub: null,
+  billing: false,
   refresh: async () => {},
   setQuota: () => {},
   gate: () => {}
@@ -68,6 +80,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AccountUser | null>(null);
   const [quota, setQuota] = useState<AccountQuota | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
+  const [sub, setSub] = useState<Subscription | null>(null);
+  const [billing, setBilling] = useState(false);
   const [reason, setReason] = useState<GateReason | null>(null);
 
   const refresh = useCallback(async () => {
@@ -77,6 +91,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setUser(j.user ?? null);
       setQuota(j.quota ?? null);
       setRecent(Array.isArray(j.recent) ? j.recent : []);
+      setSub(j.sub ?? null);
+      setBilling(!!j.billing);
     } catch {
       /* sem rede: mantém o que havia */
     } finally {
@@ -110,7 +126,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   return (
-    <Ctx.Provider value={{ ready, user, quota, recent, refresh, setQuota, gate }}>
+    <Ctx.Provider value={{ ready, user, quota, recent, sub, billing, refresh, setQuota, gate }}>
+      <RenewalNotice />
       {children}
       <AccountGate reason={reason} user={user} quota={quota} onClose={() => setReason(null)} />
     </Ctx.Provider>
@@ -263,7 +280,7 @@ function PlanBody({ plan: p, current, large }: { plan: Plan; current: boolean; l
           </li>
         ))}
       </ul>
-      {p.id === "pro" && <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>}
+      {p.id === "pro" && <ProAction />}
     </>
   );
 }
@@ -356,5 +373,65 @@ export function QuotaNote({ className = "" }: { className?: string }) {
         </button>
       )}
     </p>
+  );
+}
+
+/** Data curta em português: "6 de dezembro". */
+export const dataCurta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-PT", { day: "numeric", month: "long" }) : "");
+
+/** Dias até uma data (arredondado para cima). */
+const diasAte = (iso: string | null) => (iso ? Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000) : Infinity);
+
+/** Chama a API da subscrição; se vier um link (Stripe), abre-o. */
+export async function acaoAssinatura(acao: "assinar" | "cancelar" | "retomar" | "gerir") {
+  const r = await fetch("/api/assinatura", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao }) });
+  const j = await r.json().catch(() => ({}));
+  if (j?.url) window.location.href = j.url;
+  return j as { ok?: boolean; error?: string; url?: string };
+}
+
+/** Botão do cartão Pro: assinar (quando os pagamentos estão ligados) ou "em breve". */
+function ProAction() {
+  const { user, quota, billing, gate, sub } = useAccount();
+  const toast = useToast();
+  const [aAbrir, setAAbrir] = useState(false);
+  if (!billing) return <p className="mt-3 text-xs text-faint">Pagamento com cartão em breve.</p>;
+  if (user && quota?.plan === "pro" && sub) return <p className="mt-3 text-xs text-brand-200">É o teu plano atual. Gere a subscrição em baixo.</p>;
+  return (
+    <button
+      type="button"
+      disabled={aAbrir}
+      onClick={async () => {
+        if (!user) return gate("login");
+        setAAbrir(true);
+        const j = await acaoAssinatura("assinar");
+        if (!j.url) {
+          setAAbrir(false);
+          toast(j.error || "Não foi possível abrir o pagamento.", "err");
+        }
+      }}
+      className="btn btn-primary mt-4 w-full py-3"
+    >
+      {aAbrir ? "A abrir o pagamento…" : "Assinar o Pro"}
+    </button>
+  );
+}
+
+/** Faixa no topo nos 3 dias antes da renovação (e quando um pagamento falhou). */
+function RenewalNotice() {
+  const { sub } = useAccount();
+  const [fechado, setFechado] = useState(false);
+  if (!sub || fechado) return null;
+  const falhou = sub.status === "past_due";
+  const dias = diasAte(sub.renews_at);
+  if (!falhou && (sub.cancel_at_period_end || sub.status !== "active" || dias > 3 || dias < 0)) return null;
+  return (
+    <div role="status" className={`relative z-40 border-b py-2.5 pl-4 pr-10 text-center text-sm ${falhou ? "border-rose-400/30 bg-rose-500/15 text-rose-100" : "border-brand-400/30 bg-royal/20 text-brand-100"}`}>
+      {falhou
+        ? "O último pagamento do Pro falhou. Atualiza o cartão para não perderes o Pro."
+        : `A tua subscrição Pro renova ${dias <= 1 ? "amanhã" : `a ${dataCurta(sub.renews_at)}`} por 19,90 €.`}{" "}
+      <Link href="/planos#subscricao" className="font-semibold underline underline-offset-2">{falhou ? "Atualizar" : "Gerir ou cancelar"}</Link>
+      <button type="button" onClick={() => setFechado(true)} aria-label="Fechar aviso" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 opacity-70 hover:opacity-100">✕</button>
+    </div>
   );
 }

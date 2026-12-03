@@ -66,7 +66,7 @@ Ficheiros principais:
 | Tradução | `lib/server/translate.ts` (DeepL → Gemini → MyMemory), `gemini-translate.ts` |
 | Câmbio | `lib/server/exchange.ts` (taxa da HipoBuy, arredondada ao cêntimo para cima) |
 | Categorias HipoBuy | `lib/hipobuy-categories.ts` (113 códigos) |
-| SQL | `supabase/migrations/*` (aplicadas em produção por ordem, **exceto `20261203a_favoritos_por_conta.sql`, por aplicar**: até lá os favoritos ficam no dispositivo separados por conta e sobem sozinhos quando a tabela existir) |
+| SQL | `supabase/migrations/*` (aplicadas em produção por ordem, **exceto `20261203a_favoritos_por_conta.sql` e `20261203b_stripe_subscricao.sql`, por aplicar**: até lá os favoritos ficam no dispositivo separados por conta e sobem sozinhos quando a tabela existir) |
 
 ## 5. APIs externas
 
@@ -148,3 +148,10 @@ Atenção: títulos estão em maiúsculas por CSS — comparar em minúsculas.
 - Mensagens para o sócio: escritas como se fossem do Oliver, tom informal PT-BR ("Mano, …").
 - Usa o Chrome com a extensão Claude in Chrome para o Claude configurar Supabase/Vercel/OAuth.
   A tradução automática do Chrome parte o Supabase e o Discord — pôr `translate="no"` ou pedir "Mostrar original".
+
+
+## Pagamentos (Stripe) — código pronto, desligado (3 dez 2026)
+- Titular: o sócio (já tem conta Stripe e CAE certo). Dados dele em `apps/web/lib/legal.ts` (TITULAR) — enquanto vazio, Termos mostram "(a preencher)" e não há botão de assinar.
+- Ligar: correr a migração `20261203b_stripe_subscricao.sql`; no Vercel (colados pelo Oliver/sócio): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `SUPABASE_SERVICE_ROLE_KEY`; webhook Stripe → `/api/stripe/webhook` (eventos checkout.session.completed e customer.subscription.*).
+- Na Stripe: Settings → Billing → "Send emails about upcoming renewals" ligado e "Upcoming renewal events" = 3 dias; portal do cliente ligado; URL dos Termos nas definições públicas (o Checkout exige aceitar os Termos).
+- Regras: renovação automática mensal; aviso 3 dias antes (email Stripe + faixa no site); cancelar em /planos (mantém Pro até ao fim do mês pago, pode retomar); 14 dias de desistência com reembolso total só na 1.ª subscrição (manual, pelo painel da Stripe). MB WAY não serve para subscrições.

@@ -1,17 +1,77 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/PageHeader";
+import Link from "next/link";
+import { Clausula, LegalPage } from "@/components/LegalPage";
+import { SUBSCRICAO, TITULAR, campo } from "@/lib/legal";
 export const metadata: Metadata = { title: "Termos de utilização" };
 
 export default function TermosPage() {
+  const { preco, periodo, avisoDias, desistenciaDias } = SUBSCRICAO;
   return (
-    <div className="container-app max-w-3xl py-12">
-      <PageHeader title="Termos de utilização" description="Rascunho — a rever antes da publicação pública." />
-      <div className="card space-y-6 p-6 text-muted sm:p-8">
-        <section><h2 className="font-semibold text-ink">O serviço</h2><p className="mt-1.5 text-sm">A Community Rep é uma ferramenta de pesquisa e encaminhamento para agentes de compra. Não vende produtos nem processa pagamentos. A compra, o envio e os litígios são da responsabilidade do agente (HipoBuy) e do vendedor.</p></section>
-        <section><h2 className="font-semibold text-ink">Preços e informação</h2><p className="mt-1.5 text-sm">Os preços e a informação dos produtos são aproximados e provêm de fontes de terceiros. Podem conter erros ou estar desatualizados.</p></section>
-        <section><h2 className="font-semibold text-ink">Uso aceitável</h2><p className="mt-1.5 text-sm">Não é permitido usar a plataforma para fins ilícitos nem contornar mecanismos de segurança de terceiros.</p></section>
-        <section><h2 className="font-semibold text-ink">Alterações</h2><p className="mt-1.5 text-sm">Estes termos podem ser atualizados. A utilização continuada implica aceitação.</p></section>
-      </div>
-    </div>
+    <LegalPage title="Termos de utilização" intro="As regras para usar a Community Rep e para assinar o plano Pro.">
+      <Clausula n={1} title="Quem somos">
+        <p>
+          A Community Rep é um serviço prestado por {campo(TITULAR.nome)}, NIF {campo(TITULAR.nif)}, com domicílio em {campo(TITULAR.morada)}. Contacto:{" "}
+          {TITULAR.email ? <a href={`mailto:${TITULAR.email}`} className="text-brand-300 underline-offset-2 hover:underline">{TITULAR.email}</a> : "(a preencher)"}.
+        </p>
+      </Clausula>
+
+      <Clausula n={2} title="O que é o serviço">
+        <p>A Community Rep é uma ferramenta para pesquisar produtos em marketplaces chineses (como o Xianyu), em português, e seguir para a compra através de um agente de compras (a HipoBuy, parceira oficial).</p>
+        <p>Não vendemos os produtos, não recebemos o pagamento das compras e não fazemos envios. A compra, o envio, as alfândegas e qualquer problema com o produto são tratados entre ti, o agente e o vendedor, segundo as regras deles.</p>
+        <p>Os preços, as traduções, as especificações e as estimativas são aproximados e vêm de fontes de terceiros ou de tradução automática. Confirma sempre no anúncio original antes de comprar.</p>
+      </Clausula>
+
+      <Clausula n={3} title="Conta">
+        <p>Para usar o site precisas de uma conta, criada com Google, Discord ou email. A conta é pessoal: não a partilhes. Tens de ter pelo menos 16 anos ou autorização de quem tem as tuas responsabilidades parentais.</p>
+        <p>Podemos suspender contas usadas para abusar do serviço, por exemplo para extrair dados em massa, contornar os limites dos planos ou atacar o site.</p>
+      </Clausula>
+
+      <Clausula n={4} title="Planos">
+        <p>O plano Grátis tem os limites indicados na página <Link href="/planos" className="text-brand-300 underline-offset-2 hover:underline">Planos</Link>. O plano Pro custa {preco} por {periodo}, com os impostos incluídos quando aplicáveis, e dá acesso às funções descritas nessa página. As funções marcadas «em breve» ainda não fazem parte do que pagas.</p>
+        <p>Se mudarmos o preço, avisamos-te por email pelo menos 30 dias antes. O novo preço só se aplica a partir da renovação seguinte a esse prazo, e podes cancelar antes.</p>
+      </Clausula>
+
+      <Clausula n={5} title="Pagamento e renovação automática">
+        <p>O pagamento é feito pela Stripe, com cartão (e Apple Pay ou Google Pay, quando disponíveis). Nós nunca vemos nem guardamos os dados do teu cartão.</p>
+        <p>A subscrição <strong className="text-ink">renova-se automaticamente</strong> todos os meses, na mesma data, pelo mesmo valor, até a cancelares.</p>
+        <p><strong className="text-ink">{avisoDias} dias antes de cada renovação</strong> enviamos-te um email a lembrar a data e o valor, e mostramos o mesmo aviso na tua conta, para poderes cancelar a tempo se quiseres.</p>
+        <p>Se um pagamento falhar, a Stripe tenta de novo durante alguns dias. Se continuar a falhar, a conta volta ao plano Grátis.</p>
+      </Clausula>
+
+      <Clausula n={6} title="Cancelar">
+        <p>Podes cancelar quando quiseres, sem custos, em <Link href="/planos" className="text-brand-300 underline-offset-2 hover:underline">Planos → A tua subscrição → Cancelar assinatura</Link>.</p>
+        <p>Depois de cancelares, não há mais cobranças e continuas com o Pro até ao fim do mês já pago. Nessa data a conta passa para o Grátis. Podes retomar a subscrição antes dessa data, sem pagar de novo.</p>
+      </Clausula>
+
+      <Clausula n={7} title={`Direito de desistência (${desistenciaDias} dias)`}>
+        <p>Na tua primeira subscrição do Pro tens {desistenciaDias} dias, a contar do pagamento, para desistir sem dar motivo. Devolvemos o valor total pago, pelo mesmo meio de pagamento, até 14 dias depois do teu pedido.</p>
+        <p>Para desistir, cancela a subscrição no site e envia-nos um email a pedir o reembolso, ou usa o formulário de desistência abaixo. Esta regra vale para a primeira subscrição de cada pessoa. Nas renovações seguintes aplica-se o cancelamento da cláusula 6.</p>
+        <details className="rounded-lg border border-line p-4 text-sm">
+          <summary className="cursor-pointer font-semibold text-ink">Formulário de desistência</summary>
+          <p className="mt-2">Para: {campo(TITULAR.nome)}, {campo(TITULAR.email)}</p>
+          <p>Comunico que desisto do contrato de subscrição do plano Pro da Community Rep.</p>
+          <p>Data do pagamento: ____ · Nome: ____ · Email da conta: ____ · Data: ____</p>
+        </details>
+      </Clausula>
+
+      <Clausula n={8} title="Disponibilidade e limitação de responsabilidade">
+        <p>O site depende de serviços de terceiros (marketplaces, tradução, agente de compras), que podem falhar ou mudar. Fazemos o possível para manter tudo a funcionar, mas não garantimos que o serviço esteja sempre disponível ou sem erros.</p>
+        <p>Não somos responsáveis por compras feitas a vendedores ou agentes, pela qualidade, autenticidade ou entrega dos produtos, nem por decisões tomadas com base em estimativas do site. Nada nestes termos limita os direitos que a lei te dá como consumidor.</p>
+      </Clausula>
+
+      <Clausula n={9} title="Reclamações e litígios">
+        <p>Fala connosco primeiro pelo email de contacto: respondemos o mais depressa possível.</p>
+        <p>
+          Podes também usar o{" "}
+          <a href="https://www.livroreclamacoes.pt" target="_blank" rel="noopener noreferrer" className="text-brand-300 underline-offset-2 hover:underline">Livro de Reclamações Eletrónico</a>{" "}
+          ou recorrer a uma entidade de resolução alternativa de litígios de consumo, como o CICAP (Centro de Informação de Consumo e Arbitragem do Porto), em cicap.pt. A lista completa está no Portal do Consumidor (consumidor.gov.pt).
+        </p>
+        <p>Estes termos regem-se pela lei portuguesa.</p>
+      </Clausula>
+
+      <Clausula n={10} title="Alterações a estes termos">
+        <p>Se mudarmos estes termos de forma importante, avisamos-te por email ou no site antes de a mudança entrar em vigor.</p>
+      </Clausula>
+    </LegalPage>
   );
 }
