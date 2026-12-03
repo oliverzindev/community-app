@@ -317,6 +317,9 @@ export function ProductDetailBody({
                           </div>
                         ))}
                       </dl>
+                      {item.specs.some((sp) => sp.auto) && (
+                        <p className="mt-2 text-[11px] text-faint">O vendedor não preencheu tudo: parte destes dados foi tirada do título e da descrição. Confirma com o vendedor antes de comprar.</p>
+                      )}
                     </section>
                   )}
 

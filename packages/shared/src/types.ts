@@ -107,6 +107,8 @@ export interface ProductSpec {
   value: string;
   labelPt?: string;
   valuePt?: string;
+  /** true = o vendedor não preencheu; o site tirou-a do título/descrição */
+  auto?: boolean;
 }
 
 export interface ProductSeller {

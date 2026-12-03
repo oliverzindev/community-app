@@ -8,6 +8,7 @@ import "server-only";
 import type { ProductDetail, ProductSpec } from "@community/shared";
 import { detailXianyuJoa } from "./justoneapi";
 import { textsToPt, titlesToPt } from "./translate";
+import { extractSpecs } from "./spec-extract";
 
 const TTL_MS = 30 * 60 * 1000;
 const cache = new Map<string, { at: number; item: ProductDetail }>();
@@ -211,7 +212,11 @@ export async function getXianyuDetail(id: string): Promise<ProductDetail> {
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.item;
   const blocks = await detailXianyuJoa(id);
-  const item = await translateDetail(normalizeDetail(id, blocks));
+  const base = await translateDetail(normalizeDetail(id, blocks));
+  // vendedor sem especificações: tira-as do título e da descrição (grátis, sem IA)
+  const extra = base.specs.length < 2 ? extractSpecs(base.title, base.desc) : [];
+  const have = new Set(base.specs.map((s) => s.labelPt || s.label));
+  const item = extra.length ? { ...base, specs: [...base.specs, ...extra.filter((s) => !have.has(s.label))] } : base;
   cache.set(id, { at: Date.now(), item });
   if (cache.size > 500) cache.delete(cache.keys().next().value as string);
   return item;

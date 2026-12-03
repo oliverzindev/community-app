@@ -129,6 +129,32 @@ with sync_playwright() as pw:
             page.close()
         ctx.close()
 
+    # 1b) Sugestões da barra de pesquisa
+    for vp, (w, h) in VIEWPORTS.items():
+        ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        install_mocks(ctx, recent=["casaco north"])
+        page = ctx.new_page()
+        page.goto(BASE + "/", wait_until="networkidle")
+        box = page.locator('input[aria-label="Pesquisar produto"]')
+        box.click()
+        page.wait_for_timeout(300)
+        lb = page.locator("#sugestoes-pesquisa")
+        check(f"[{vp}] sugestões abrem com a barra vazia", lb.count() == 1 and "Experimenta" in lb.inner_text(), lb.inner_text()[:80] if lb.count() else "")
+        check(f"[{vp}] sugestões mostram pesquisas recentes", lb.count() == 1 and "casaco north" in lb.inner_text())
+        box.fill("tenis")
+        page.wait_for_timeout(200)
+        opts = page.locator('#sugestoes-pesquisa [role="option"]')
+        txts = [opts.nth(i).inner_text() for i in range(opts.count())]
+        check(f"[{vp}] escrever sem acento sugere 'Ténis…'", any(t.startswith("Ténis") for t in txts), str(txts))
+        ov = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        check(f"[{vp}] sugestões sem scroll horizontal", ov <= 1, f"{ov}px")
+        page.screenshot(path=f"{OUT}/{vp}_sugestoes.png")
+        box.press("ArrowDown")
+        box.press("Enter")
+        page.wait_for_selector("article.product-card", timeout=60000)
+        check(f"[{vp}] escolher sugestão faz a pesquisa", page.input_value('input[aria-label="Pesquisar produto"]') == txts[0] and lb.count() == 0, page.url)
+        ctx.close()
+
     # 2) Fluxo de pesquisa → resultados → carregar mais → favorito → histórico
     for vp, (w, h) in VIEWPORTS.items():
         ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))

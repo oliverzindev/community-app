@@ -12,9 +12,10 @@ import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Fi
 import { ForYouFeed } from "./ForYouFeed";
 import { BestShops, isGoodShop } from "./BestShops";
 import { QuotaNote, isPro, useAccount } from "./Account";
+import { POPULAR, norm, suggest } from "@/lib/search-suggestions";
 import { useSellerStore } from "./ProductViewer";
 import { useToast } from "./Toast";
-import { IconSearch, IconCamera, IconDiscord, IconClose } from "./icons";
+import { IconSearch, IconCamera, IconDiscord, IconClose, IconClock } from "./icons";
 
 const SORTS: { v: SortKey; label: string }[] = [
   { v: "relevance", label: "Relevância" },
@@ -54,7 +55,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-  const { ready: accountReady, user, quota, gate, setQuota } = useAccount();
+  const { ready: accountReady, user, quota, gate, setQuota, recent } = useAccount();
+  const [sugOpen, setSugOpen] = useState(false);
+  const [sugIdx, setSugIdx] = useState(-1);
   const pro = isPro(quota);
   const openStore = useSellerStore();
   const proRef = useRef(pro);
@@ -303,11 +306,44 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    setSugOpen(false);
     if (q.trim().length < 2) return;
     setPhoto(null);
     (document.activeElement as HTMLElement | null)?.blur?.(); // fecha o teclado do telemóvel
     run(q, market, sort);
     afterSearchStarted();
+  }
+
+  function pickSuggestion(t: string) {
+    setQ(t);
+    setSugOpen(false);
+    setSugIdx(-1);
+    setPhoto(null);
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    run(t, market, sort);
+    afterSearchStarted();
+  }
+
+  const typed = q.trim();
+  const sugList = typed ? suggest(typed, recent) : [];
+  const recentList = recent.slice(0, 5);
+  const showSug = sugOpen && (typed ? sugList.length > 0 : true);
+
+  function onSearchKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (!showSug || !typed || !sugList.length) {
+      if (e.key === "Escape") setSugOpen(false);
+      return;
+    }
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSugIdx((i) => (i + 1) % sugList.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSugIdx((i) => (i <= 0 ? sugList.length - 1 : i - 1));
+    } else if (e.key === "Enter" && sugIdx >= 0) {
+      e.preventDefault();
+      pickSuggestion(sugList[sugIdx]);
+    } else if (e.key === "Escape") setSugOpen(false);
   }
 
   async function onPhoto(file: File | undefined) {
@@ -340,13 +376,27 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   return (
     <div>
       {showSearchBar && (
+        <div className="relative z-20">
         <form onSubmit={submit} role="search" className="search-panel card flex items-center gap-1.5 p-2 shadow-glow sm:gap-2 sm:p-2.5">
           <span className="hidden pl-2 text-brand-300 sm:block"><IconSearch size={20} /></span>
           <input
             aria-label="Pesquisar produto"
             enterKeyHint="search"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSugOpen(true);
+              setSugIdx(-1);
+            }}
+            onFocus={() => setSugOpen(true)}
+            onBlur={() => setSugOpen(false)}
+            onKeyDown={onSearchKey}
+            role="combobox"
+            aria-expanded={showSug}
+            aria-controls="sugestoes-pesquisa"
+            aria-autocomplete="list"
+            aria-activedescendant={sugIdx >= 0 ? `sug-${sugIdx}` : undefined}
+            autoComplete="off"
             placeholder="Pesquisar produto…"
             className="min-w-0 flex-1 bg-transparent px-2 py-2 text-ink outline-none placeholder:text-faint sm:px-1"
             maxLength={100}
@@ -376,6 +426,16 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {loading ? "A pesquisar" : "Pesquisar"}
           </button>
         </form>
+        {showSug && (
+          <SuggestionBox
+            typed={typed}
+            list={sugList}
+            recent={recentList}
+            active={sugIdx}
+            onPick={pickSuggestion}
+          />
+        )}
+        </div>
       )}
       {showSearchBar && (
         <QuotaNote className="mt-2 px-1" />
@@ -687,5 +747,68 @@ function Pagination({ cur, total, more, loading, onGo, lockAfter }: { cur: numbe
         {loading ? <Spinner /> : "›"}
       </button>
     </nav>
+  );
+}
+
+/** Caixa de sugestões por baixo da barra. onMouseDown evita perder o foco antes do clique. */
+function SuggestionBox({ typed, list, recent, active, onPick }: { typed: string; list: string[]; recent: string[]; active: number; onPick: (t: string) => void }) {
+  const hold = (e: React.MouseEvent) => e.preventDefault();
+  return (
+    <div id="sugestoes-pesquisa" role="listbox" onMouseDown={hold} className="card absolute inset-x-0 top-full mt-2 overflow-hidden p-2 shadow-glow">
+      {typed ? (
+        list.map((t, i) => (
+          <button
+            key={t}
+            id={`sug-${i}`}
+            role="option"
+            aria-selected={i === active}
+            type="button"
+            onClick={() => onPick(t)}
+            className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${i === active ? "bg-surface2 text-white" : "text-ink hover:bg-surface2/60"}`}
+          >
+            <span className="text-faint">{recent.includes(t) ? <IconClock size={15} /> : <IconSearch size={15} />}</span>
+            <Highlight text={t} q={typed} />
+          </button>
+        ))
+      ) : (
+        <div className="space-y-3 p-1.5">
+          {recent.length > 0 && (
+            <div>
+              <p className="px-1 text-xs font-semibold text-faint">Pesquisaste há pouco</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {recent.map((t) => (
+                  <button key={t} type="button" onClick={() => onPick(t)} className="chip gap-1.5 hover:border-brand-400/50 hover:text-white">
+                    <IconClock size={13} /> {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div>
+            <p className="px-1 text-xs font-semibold text-faint">Experimenta</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {POPULAR.map((t) => (
+                <button key={t} type="button" onClick={() => onPick(t)} className="chip hover:border-brand-400/50 hover:text-white">
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Põe a negrito a parte que a pessoa já escreveu. */
+function Highlight({ text, q }: { text: string; q: string }) {
+  const i = norm(text).indexOf(norm(q));
+  if (i < 0) return <span>{text}</span>;
+  return (
+    <span>
+      {text.slice(0, i)}
+      <strong className="font-semibold text-white">{text.slice(i, i + q.length)}</strong>
+      {text.slice(i + q.length)}
+    </span>
   );
 }
