@@ -49,7 +49,7 @@ Site para a comunidade lusófona (sobretudo Portugal) **pesquisar no Xianyu (闲
   Facebook ainda não.
 - Variáveis de ambiente (só os nomes): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
   `NEXT_PUBLIC_SITE_URL`, `JUSTONEAPI_TOKEN`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `DEEPL_KEY`,
-  `MYMEMORY_EMAIL`, `APIFY_TOKEN`, `SEARCH_PROVIDER`, `FORCE_APIFY`, `NEXT_PUBLIC_API_URL`.
+  `MYMEMORY_EMAIL`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (botão oficial do Google; sem ela fica o login antigo via supabase.co), `APIFY_TOKEN`, `SEARCH_PROVIDER`, `FORCE_APIFY`, `NEXT_PUBLIC_API_URL`.
 
 Ficheiros principais:
 

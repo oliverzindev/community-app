@@ -4,12 +4,25 @@ Uso: python3 e2e.py <BASE_URL> [--mock-search]
 --mock-search intercepta /api/search com dados realistas (para testar a UI sem a
 chave do fornecedor, que só existe no Vercel). Sem a flag, usa a pesquisa real.
 """
-import json, re, sys, os
+import json, time, re, sys, os
 from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
 MOCK = "--mock-search" in sys.argv
-AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") != "0"  # IA "em breve" quando desligada
+AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") != "0"
+GOOGLE_ON = bool(os.environ.get("NEXT_PUBLIC_GOOGLE_CLIENT_ID"))  # botão oficial do Google (simulado nos testes)
+GOOGLE_TOKENS = []
+FAKE_GIS = """
+window.google = { accounts: { id: {
+  initialize: function (o) { window.__gis = o; },
+  renderButton: function (el, o) {
+    window.__gisBtn = o;
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Continuar com Google';
+    b.onclick = function () { window.__gis.callback({ credential: 'cabecalho.corpo.assinatura' }); };
+    el.appendChild(b);
+  }
+} } };
+"""  # IA "em breve" quando desligada
 OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
 os.makedirs(OUT, exist_ok=True)
 
@@ -89,6 +102,13 @@ def install_mocks(ctx, videos_novos=False, loja_lenta=False, logged=True, limit_
     if providers is not None:
         ext = {k: (k in providers) for k in ["google", "facebook", "discord", "apple", "email"]}
         ctx.route("**/auth/v1/settings", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"external": ext})))
+        ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_GIS))
+        def id_token(r):
+            GOOGLE_TOKENS.append(json.loads(r.request.post_data or "{}"))
+            exp = int(time.time()) + 3600
+            r.fulfill(status=200, content_type="application/json", body=json.dumps({"access_token": "a.b.c", "token_type": "bearer", "expires_in": 3600, "expires_at": exp, "refresh_token": "r1",
+                      "user": {"id": "u-google", "aud": "authenticated", "role": "authenticated", "email": "g@cr.pt", "app_metadata": {"provider": "google"}, "user_metadata": {}, "created_at": "2026-12-04T00:00:00Z"}}))
+        ctx.route("**/auth/v1/token?grant_type=id_token**", id_token)
     def me_route(r):
         m = dict(me); m["billing"] = billing
         if logged and sub is not None: m["sub"] = sub
@@ -167,6 +187,7 @@ with sync_playwright() as pw:
     # 1) Todas as páginas × 3 tamanhos: estado HTTP, consola, overflow horizontal
     for vp, (w, h) in VIEWPORTS.items():
         ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
+        if GOOGLE_ON: ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_GIS))
         install_mocks(ctx)
         for path in PAGES:
             page = ctx.new_page()
@@ -629,6 +650,24 @@ with sync_playwright() as pw:
         names = page.get_by_role("button", name=re.compile("Continuar com")).all_inner_texts()
         check("[social] mostra só os fornecedores ligados", [n.strip() for n in names] == ["Continuar com Google", "Continuar com Discord"], str(names))
         ctx.close()
+        if GOOGLE_ON:
+            import hashlib
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google"]); page = ctx.new_page()
+            GOOGLE_TOKENS.clear()
+            page.goto(BASE + "/login?next=/planos", wait_until="networkidle"); page.wait_for_timeout(800)
+            gis = page.evaluate("({cid: window.__gis && window.__gis.client_id, nonce: window.__gis && window.__gis.nonce, ux: window.__gis && window.__gis.ux_mode, loc: window.__gisBtn && window.__gisBtn.locale})")
+            check("[google] usa o botão oficial do Google com o ID do site", gis["cid"] == os.environ["NEXT_PUBLIC_GOOGLE_CLIENT_ID"] and gis["ux"] == "popup" and gis["loc"] == "pt-PT", str(gis))
+            page.locator("[data-google-login] button").click(); page.wait_for_timeout(1500)
+            t = GOOGLE_TOKENS[0] if GOOGLE_TOKENS else {}
+            check("[google] entra na Supabase com o token do Google (sem passar pelo supabase.co)", t.get("provider") == "google" and t.get("id_token") == "cabecalho.corpo.assinatura", str(t)[:120])
+            check("[google] o nonce confere com o que foi dado ao Google", bool(t.get("nonce")) and hashlib.sha256(t["nonce"].encode()).hexdigest() == gis["nonce"])
+            check("[google] depois de entrar volta para a página pedida", page.url.rstrip("/").endswith("/planos"), page.url)
+            ctx.close()
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google"]); page = ctx.new_page()
+            ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.abort())
+            page.goto(BASE + "/login", wait_until="networkidle"); page.wait_for_timeout(1000)
+            check("[google] se o Google não carregar, fica o botão antigo", page.get_by_role("button", name="Continuar com Google").count() == 1 and page.locator("[data-google-login]").count() == 0)
+            ctx.close()
 
     # Selos do vendedor e "Melhores lojas"
     if MOCK:
