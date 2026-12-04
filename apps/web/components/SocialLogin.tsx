@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/config";
 
@@ -59,7 +58,8 @@ export function SocialButtons({ next }: { next: string }) {
     if (!supabase) return setErro("O login ainda está a ser configurado.");
     setErro(null);
     setAAbrir(id);
-    const safe = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    const safe = caminhoSeguro(next);
+    if (id === "google" && googleDireto()) return iniciarGoogle(safe);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: id,
       options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(safe)}` }
@@ -74,138 +74,62 @@ export function SocialButtons({ next }: { next: string }) {
   if (!lista.length) return null;
   return (
     <div className="space-y-2">
-      {lista.map((p) => {
-        const botao = (
-          <button key={p.id} type="button" disabled={!!aAbrir} onClick={() => entrar(p.id)} className="btn btn-ghost w-full py-3">
-            <span aria-hidden className="grid h-5 w-5 place-items-center">{p.icon}</span>
-            {aAbrir === p.id ? "A abrir…" : `Continuar com ${p.label}`}
-          </button>
-        );
-        return p.id === "google" ? <GoogleLogin key={p.id} next={next} onError={setErro} fallback={botao} /> : botao;
-      })}
+      {lista.map((p) => (
+        <button key={p.id} type="button" disabled={!!aAbrir} onClick={() => entrar(p.id)} className="btn btn-ghost w-full py-3">
+          <span aria-hidden className="grid h-5 w-5 place-items-center">{p.icon}</span>
+          {aAbrir === p.id ? "A abrir…" : `Continuar com ${p.label}`}
+        </button>
+      ))}
       {erro && <p role="alert" className="text-sm text-rose-300">{erro}</p>}
     </div>
   );
 }
 
 /* ------------------------------------------------------------------ */
-/* Google: botão oficial do Google (Google Identity Services).          */
-/* O login acontece neste site e a Supabase só recebe o token no fim    */
-/* (signInWithIdToken). Assim a janela do Google mostra communityrep.pt */
-/* e não o endereço da Supabase. Sem NEXT_PUBLIC_GOOGLE_CLIENT_ID, ou   */
-/* se o script do Google não carregar, fica o botão antigo (OAuth).      */
+/* Google sem passar pelo supabase.co                                    */
+/* O botão é o do site. O Google devolve a pessoa a /auth/google, neste   */
+/* domínio, com um id_token; essa página confere o "state" e entrega o    */
+/* token à Supabase (signInWithIdToken) com o nonce original. Por isso a  */
+/* janela do Google mostra communityrep.pt e não o endereço da Supabase.  */
+/* Sem NEXT_PUBLIC_GOOGLE_CLIENT_ID, ou num endereço que não está         */
+/* registado no Google, usa o login antigo (OAuth da Supabase).           */
 /* ------------------------------------------------------------------ */
 
 // ID público do cliente OAuth "Community Rep Web" (Google Cloud, projeto community-rep)
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+// endereços com /auth/google registado como URI de redirecionamento no Google
+const ORIGENS_GOOGLE = ["https://www.communityrep.pt", "https://community-app-gules-beta.vercel.app", "http://localhost:3100"];
+export const GOOGLE_CHAVE = "cr_google_login";
 
-type Gis = {
-  accounts: {
-    id: {
-      initialize: (o: Record<string, unknown>) => void;
-      renderButton: (el: HTMLElement, o: Record<string, unknown>) => void;
-    };
-  };
+export const caminhoSeguro = (n: string | null | undefined) => {
+  const v = n || "/";
+  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
 };
 
-let gis: Promise<Gis> | null = null;
-function carregarGis(): Promise<Gis> {
-  const w = window as unknown as { google?: Gis };
-  if (w.google?.accounts?.id) return Promise.resolve(w.google);
-  if (gis) return gis;
-  gis = new Promise<Gis>((resolve, reject) => {
-    const s = document.createElement("script");
-    s.src = "https://accounts.google.com/gsi/client";
-    s.async = true;
-    const t = window.setTimeout(() => reject(new Error("timeout")), 8000);
-    s.onload = () => {
-      window.clearTimeout(t);
-      w.google?.accounts?.id ? resolve(w.google) : reject(new Error("gis"));
-    };
-    s.onerror = () => {
-      window.clearTimeout(t);
-      reject(new Error("gis"));
-    };
-    document.head.appendChild(s);
-  });
-  gis.catch(() => (gis = null));
-  return gis;
+export const googleDireto = () => Boolean(GOOGLE_CLIENT_ID) && typeof window !== "undefined" && ORIGENS_GOOGLE.includes(window.location.origin);
+
+function aleatorio() {
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Nonce: o Google recebe o hash, a Supabase recebe o original e confere. */
-let nonceAtual = "";
-async function novoNonce() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const raw = btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "");
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
-  const hex = Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  nonceAtual = raw;
-  return hex;
+async function sha256hex(t: string) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return Array.from(new Uint8Array(h)).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-export function GoogleLogin({ next, onError, fallback }: { next: string; onError: (msg: string) => void; fallback: ReactNode }) {
-  const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
-  const caixa = useRef<HTMLDivElement>(null);
-  const [estado, setEstado] = useState<"a-carregar" | "pronto" | "falhou" | "a-entrar">(GOOGLE_CLIENT_ID ? "a-carregar" : "falhou");
-  const destino = useRef(next);
-  destino.current = next.startsWith("/") && !next.startsWith("//") ? next : "/";
-  const erro = useRef(onError);
-  erro.current = onError;
-
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || !supabase) return setEstado("falhou");
-    let vivo = true;
-    (async () => {
-      try {
-        const g = await carregarGis();
-        const nonce = await novoNonce();
-        if (!vivo || !caixa.current) return;
-        g.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          nonce,
-          ux_mode: "popup",
-          context: "signin",
-          itp_support: true,
-          callback: async (r: { credential?: string }) => {
-            if (!r?.credential) return erro.current("Não foi possível entrar com o Google. Tenta de novo.");
-            setEstado("a-entrar");
-            const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: r.credential, nonce: nonceAtual });
-            if (error) {
-              setEstado("pronto");
-              return erro.current("Não foi possível entrar com o Google. Tenta de novo.");
-            }
-            router.replace(destino.current);
-            router.refresh();
-          }
-        });
-        const largura = Math.max(200, Math.min(400, Math.round(caixa.current.offsetWidth || 320)));
-        g.accounts.id.renderButton(caixa.current, {
-          type: "standard",
-          theme: "filled_black",
-          size: "large",
-          text: "continue_with",
-          shape: "pill",
-          logo_alignment: "center",
-          locale: "pt-PT",
-          width: largura
-        });
-        setEstado("pronto");
-      } catch {
-        if (vivo) setEstado("falhou");
-      }
-    })();
-    return () => {
-      vivo = false;
-    };
-  }, [supabase, router]);
-
-  if (estado === "falhou") return <>{fallback}</>;
-  return (
-    <div className="relative">
-      <div ref={caixa} data-google-login className={`flex min-h-[44px] w-full justify-center ${estado === "a-entrar" ? "pointer-events-none opacity-50" : ""}`} />
-      {estado === "a-carregar" && <div aria-hidden className="absolute inset-0 animate-pulse rounded-full bg-white/5" />}
-      {estado === "a-entrar" && <p role="status" className="mt-1 text-center text-xs text-faint">A entrar…</p>}
-    </div>
-  );
+/** Leva a pessoa à escolha de conta do Google. Volta a /auth/google neste site. */
+export async function iniciarGoogle(next: string) {
+  const state = aleatorio();
+  const nonce = aleatorio();
+  sessionStorage.setItem(GOOGLE_CHAVE, JSON.stringify({ state, nonce, next: caminhoSeguro(next), t: Date.now() }));
+  const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  u.searchParams.set("client_id", GOOGLE_CLIENT_ID);
+  u.searchParams.set("redirect_uri", `${window.location.origin}/auth/google`);
+  u.searchParams.set("response_type", "id_token");
+  u.searchParams.set("scope", "openid email profile");
+  u.searchParams.set("nonce", await sha256hex(nonce));
+  u.searchParams.set("state", state);
+  u.searchParams.set("prompt", "select_account");
+  window.location.assign(u.toString());
 }

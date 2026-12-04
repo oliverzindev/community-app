@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/config";
 import { AuthShowcase } from "./AuthShowcase";
 import { Logo } from "./Logo";
-import { GoogleLogin, SOCIAL } from "./SocialLogin";
+import { SOCIAL, caminhoSeguro, googleDireto, iniciarGoogle } from "./SocialLogin";
 
 type Mode = "login" | "registo";
 
@@ -39,6 +39,7 @@ export function AuthView({ mode }: { mode: Mode }) {
   async function social(id: (typeof SOCIAL)[number]["id"]) {
     if (!supabase) return;
     setError(null);
+    if (id === "google" && googleDireto()) return iniciarGoogle(next);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: id,
       options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` }
@@ -51,8 +52,9 @@ export function AuthView({ mode }: { mode: Mode }) {
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const n = sp.get("next") || "/";
-    setNext(n.startsWith("/") && !n.startsWith("//") ? n : "/");
+    setNext(caminhoSeguro(n));
     if (sp.get("confirmado")) setDone("Email confirmado. Já podes entrar.");
+    if (sp.get("erro") === "google") setError("Não foi possível entrar com o Google. Tenta de novo.");
     if (sp.get("erro") === "link") setError("O link de confirmação expirou ou já foi usado. Entra ou cria a conta de novo.");
   }, []);
 
@@ -174,15 +176,12 @@ export function AuthView({ mode }: { mode: Mode }) {
               <>
               {providers.length > 0 && (
                 <div className="mt-7 space-y-2">
-                  {SOCIAL.filter((p) => providers.includes(p.id)).map((p) => {
-                    const botao = (
-                      <button key={p.id} type="button" onClick={() => social(p.id)} className="btn btn-ghost w-full py-3">
-                        <span aria-hidden className="grid h-5 w-5 place-items-center">{p.icon}</span>
-                        Continuar com {p.label}
-                      </button>
-                    );
-                    return p.id === "google" ? <GoogleLogin key={p.id} next={next} onError={(m) => falhar(m)} fallback={botao} /> : botao;
-                  })}
+                  {SOCIAL.filter((p) => providers.includes(p.id)).map((p) => (
+                    <button key={p.id} type="button" onClick={() => social(p.id)} className="btn btn-ghost w-full py-3">
+                      <span aria-hidden className="grid h-5 w-5 place-items-center">{p.icon}</span>
+                      Continuar com {p.label}
+                    </button>
+                  ))}
                   <p className="flex items-center gap-3 pt-2 text-xs text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
                     ou com email
                   </p>

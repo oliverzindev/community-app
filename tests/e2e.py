@@ -12,17 +12,7 @@ MOCK = "--mock-search" in sys.argv
 AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") != "0"
 GOOGLE_ON = bool(os.environ.get("NEXT_PUBLIC_GOOGLE_CLIENT_ID"))  # botão oficial do Google (simulado nos testes)
 GOOGLE_TOKENS = []
-FAKE_GIS = """
-window.google = { accounts: { id: {
-  initialize: function (o) { window.__gis = o; },
-  renderButton: function (el, o) {
-    window.__gisBtn = o;
-    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Continuar com Google';
-    b.onclick = function () { window.__gis.callback({ credential: 'cabecalho.corpo.assinatura' }); };
-    el.appendChild(b);
-  }
-} } };
-"""  # IA "em breve" quando desligada
+GOOGLE_AUTH = []  # IA "em breve" quando desligada
 OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
 os.makedirs(OUT, exist_ok=True)
 
@@ -102,7 +92,13 @@ def install_mocks(ctx, videos_novos=False, loja_lenta=False, logged=True, limit_
     if providers is not None:
         ext = {k: (k in providers) for k in ["google", "facebook", "discord", "apple", "email"]}
         ctx.route("**/auth/v1/settings", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"external": ext})))
-        ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_GIS))
+        def google_auth(r):
+            from urllib.parse import urlparse, parse_qs
+            q = {k: v[0] for k, v in parse_qs(urlparse(r.request.url).query).items()}
+            GOOGLE_AUTH.append(q)
+            dest = q.get("redirect_uri", "") + "#id_token=cabecalho.corpo.assinatura&state=" + q.get("state", "") + "&token_type=Bearer"
+            r.fulfill(status=302, headers={"Location": dest}, body="")
+        ctx.route("https://accounts.google.com/o/oauth2/v2/auth**", google_auth)
         def id_token(r):
             GOOGLE_TOKENS.append(json.loads(r.request.post_data or "{}"))
             exp = int(time.time()) + 3600
@@ -187,7 +183,6 @@ with sync_playwright() as pw:
     # 1) Todas as páginas × 3 tamanhos: estado HTTP, consola, overflow horizontal
     for vp, (w, h) in VIEWPORTS.items():
         ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp != "desktop"))
-        if GOOGLE_ON: ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.fulfill(status=200, content_type="application/javascript", body=FAKE_GIS))
         install_mocks(ctx)
         for path in PAGES:
             page = ctx.new_page()
@@ -653,20 +648,27 @@ with sync_playwright() as pw:
         if GOOGLE_ON:
             import hashlib
             ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google"]); page = ctx.new_page()
-            GOOGLE_TOKENS.clear()
+            GOOGLE_TOKENS.clear(); GOOGLE_AUTH.clear()
             page.goto(BASE + "/login?next=/planos", wait_until="networkidle"); page.wait_for_timeout(800)
-            gis = page.evaluate("({cid: window.__gis && window.__gis.client_id, nonce: window.__gis && window.__gis.nonce, ux: window.__gis && window.__gis.ux_mode, loc: window.__gisBtn && window.__gisBtn.locale})")
-            check("[google] usa o botão oficial do Google com o ID do site", gis["cid"] == os.environ["NEXT_PUBLIC_GOOGLE_CLIENT_ID"] and gis["ux"] == "popup" and gis["loc"] == "pt-PT", str(gis))
-            page.locator("[data-google-login] button").click(); page.wait_for_timeout(1500)
+            check("[google] botão do site (sem mostrar a conta do Google)", page.get_by_role("button", name="Continuar com Google").count() == 1 and page.locator("iframe[src*='accounts.google.com']").count() == 0)
+            page.get_by_role("button", name="Continuar com Google").click(); page.wait_for_timeout(2500)
+            a = GOOGLE_AUTH[0] if GOOGLE_AUTH else {}
+            check("[google] o Google devolve a pessoa a este site (/auth/google), não ao supabase.co", a.get("redirect_uri") == BASE + "/auth/google" and a.get("response_type") == "id_token" and a.get("client_id") == os.environ["NEXT_PUBLIC_GOOGLE_CLIENT_ID"], str(a)[:160])
             t = GOOGLE_TOKENS[0] if GOOGLE_TOKENS else {}
-            check("[google] entra na Supabase com o token do Google (sem passar pelo supabase.co)", t.get("provider") == "google" and t.get("id_token") == "cabecalho.corpo.assinatura", str(t)[:120])
-            check("[google] o nonce confere com o que foi dado ao Google", bool(t.get("nonce")) and hashlib.sha256(t["nonce"].encode()).hexdigest() == gis["nonce"])
-            check("[google] depois de entrar volta para a página pedida", page.url.rstrip("/").endswith("/planos"), page.url)
-            ctx.close()
-            ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=["google"]); page = ctx.new_page()
-            ctx.route("https://accounts.google.com/gsi/client**", lambda r: r.abort())
-            page.goto(BASE + "/login", wait_until="networkidle"); page.wait_for_timeout(1000)
-            check("[google] se o Google não carregar, fica o botão antigo", page.get_by_role("button", name="Continuar com Google").count() == 1 and page.locator("[data-google-login]").count() == 0)
+            check("[google] entra na Supabase com o token do Google", t.get("provider") == "google" and t.get("id_token") == "cabecalho.corpo.assinatura", str(t)[:120])
+            check("[google] o nonce confere com o que foi dado ao Google", bool(t.get("nonce")) and hashlib.sha256(t["nonce"].encode()).hexdigest() == a.get("nonce"))
+            check("[google] depois de entrar volta para a página pedida e tira o token do endereço", page.url.rstrip("/").endswith("/planos") and "id_token" not in page.url, page.url)
+            # ataque: alguém manda um link com um token e um state que não foram pedidos neste separador
+            GOOGLE_TOKENS.clear()
+            page.goto(BASE + "/auth/google#id_token=token.do.atacante&state=qualquer"); page.wait_for_timeout(2000)
+            check("[google] recusa token com state que não foi pedido aqui (login forçado)", not GOOGLE_TOKENS and "/login" in page.url and "erro=google" in page.url, page.url)
+            check("[google] mostra o erro ao voltar ao login", "Não foi possível entrar com o Google" in page.inner_text("body"))
+            # ataque: desviar para outro site depois do login
+            for mau in ["//evil.example", "/\\evil.example", "https://evil.example"]:
+                GOOGLE_TOKENS.clear(); GOOGLE_AUTH.clear()
+                page.goto(BASE + "/login?next=" + mau, wait_until="networkidle"); page.wait_for_timeout(600)
+                page.get_by_role("button", name="Continuar com Google").click(); page.wait_for_timeout(2500)
+                check(f"[google] next={mau} não leva para fora do site", page.url.startswith(BASE + "/") and "evil" not in page.url, page.url)
             ctx.close()
 
     # Selos do vendedor e "Melhores lojas"
