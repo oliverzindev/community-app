@@ -96,6 +96,7 @@ export function SocialButtons({ next }: { next: string }) {
 /* se o script do Google não carregar, fica o botão antigo (OAuth).      */
 /* ------------------------------------------------------------------ */
 
+// ID público do cliente OAuth "Community Rep Web" (Google Cloud, projeto community-rep)
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 
 type Gis = {
