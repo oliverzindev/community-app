@@ -1,9 +1,11 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@community/shared";
-import { getFeed } from "@/lib/api";
+import { getFeed, getFeedDia } from "@/lib/api";
 import { ProductCard } from "./ProductCard";
 import { shuffledFeedTerms } from "@/lib/feed-terms";
+
+const POR_VEZ = 20; // produtos do feed do dia mostrados de cada vez ao descer
 
 const MAX_TERMOS = 4; // termos misturados de cada vez
 const PAGINAS_POR_RONDA = 3; // páginas de cada termo antes de trocar para os termos seguintes
@@ -52,6 +54,8 @@ export function ForYouFeed({
   const [falhou, setFalhou] = useState(false);
   const [fim, setFim] = useState(false);
   const vistos = useRef(new Set<string>());
+  // feed do dia: chega de uma vez (em cache) e vai sendo mostrado aos poucos
+  const doDia = useRef<Product[]>([]);
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -71,6 +75,32 @@ export function ForYouFeed({
       setACarregar(true);
       try {
         let novos: Product[] = [];
+        // 1.º: o feed do dia (rápido, igual para todos). Depois mostra-o aos poucos.
+        if (n === 1) {
+          const dia = await getFeedDia();
+          if (dia.ok && dia.items.length) {
+            for (const [zh, pt] of dia.terms) rotulos.current.set(zh, pt);
+            const usados = new Set(dia.terms.map(([zh]) => zh));
+            // o resto do feed (ao acabar o do dia) usa os outros termos
+            fila.current = shuffledFeedTerms().map(([zh]) => zh).filter((zh) => !usados.has(zh));
+            ronda.current = { termos: fila.current.splice(0, MAX_TERMOS), pagina: 0 };
+            setTermos(dia.terms.slice(0, MAX_TERMOS).map(([zh]) => zh));
+            doDia.current = dia.items
+              .map((it) => ({ ...it, marketplace: "xianyu" as const }))
+              .filter((p) => {
+                const k = `${p.marketplace}-${p.id}`;
+                if (vistos.current.has(k)) return false;
+                vistos.current.add(k);
+                return true;
+              });
+          }
+        }
+        if (doDia.current.length) {
+          novos = doDia.current.splice(0, POR_VEZ);
+          setLista((prev) => [...prev, ...novos]);
+          setPagina(n);
+          return;
+        }
         // tenta a ronda atual; se já não der nada novo, passa para os termos seguintes da fila
         for (let tentativa = 0; tentativa < 3 && novos.length === 0; tentativa++) {
           const r = ronda.current;

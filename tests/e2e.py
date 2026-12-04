@@ -41,6 +41,7 @@ def mock_items(page_no, sort=""):
 SENT_SORTS = []
 
 FEED_TERMS = []
+FEED_DIA = []
 SENT_PAGES = []
 QUOTA = {"plan": "pro", "plan_name": "Pro", "limit": 10, "used": 3, "remaining": 7, "resets_at": "2026-12-03T00:00:00Z", "period": "day", "is_admin": False}
 QUOTA_FREE = {"plan": "free", "plan_name": "Grátis", "limit": 6, "used": 2, "remaining": 4, "resets_at": "2026-12-07T00:00:00Z", "period": "week", "is_admin": False}
@@ -131,6 +132,16 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
             it["id"] = f"{h}{it['id']}"; it["titlePt"] = f"{term} · {it['titlePt']}"
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "quota": QUOTA, "items": items, "provider": "mock"}))
     ctx.route("**/api/feed?*", feed)
+    def feed_dia(route):
+        FEED_DIA.append(1)
+        terms = [["手办", "Figuras"], ["球鞋", "Sapatilhas"], ["卫衣", "Hoodies"], ["机械键盘", "Teclado mecânico"], ["拍立得", "Câmara instantânea"], ["古着", "Roupa vintage"]]
+        items = []
+        for k, (zh, pt) in enumerate(terms):
+            for it in mock_items(1):
+                it["id"] = f"7{k}{it['id']}"; it["titlePt"] = f"{pt} do dia · {it['titlePt']}"; it["feedTerm"] = zh
+                items.append(it)
+        route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "day": "2026-12-04", "terms": terms, "items": items}))
+    ctx.route("**/api/feed/dia", feed_dia)
     def loja(route):
         if plan != "pro":
             return route.fulfill(status=403, content_type="application/json", body=json.dumps({"ok": False, "code": "PRO_REQUIRED"}))
@@ -607,11 +618,11 @@ with sync_playwright() as pw:
     # Feed "Para ti" na página inicial (antes de pesquisar)
     if MOCK:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx); page = ctx.new_page()
-        FEED_TERMS.clear()
+        FEED_TERMS.clear(); FEED_DIA.clear()
         page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
         check("[feed] título 'Recomendados do Xianyu'", page.locator("#para-ti").inner_text().strip().lower() == "recomendados do xianyu", page.locator("#para-ti").inner_text())
         import re as _re3
-        check("[feed] pede termos em chinês da lista aleatória", len(FEED_TERMS) >= 4 and all(_re3.search(r"[\u4e00-\u9fff]", t) for t in FEED_TERMS[:4]), str(FEED_TERMS[:4]))
+        check("[feed] abre com o feed do dia (um só pedido, em cache)", len(FEED_DIA) == 1 and len(FEED_TERMS) == 0 and page.get_by_text(re.compile("do dia ·")).count() >= 1, f"{len(FEED_DIA)} / {FEED_TERMS[:3]}")
         n_feed = page.locator("article.product-card").count()
         check("[feed] mostra produtos antes de pesquisar", n_feed >= 10, f"{n_feed} cartões")
         # no PC o feed rola dentro da sua caixa (como os resultados); no telemóvel rola a página
@@ -620,12 +631,12 @@ with sync_playwright() as pw:
         for _ in range(8):
             page.evaluate("window.scrollTo(0, document.body.scrollHeight)"); page.wait_for_timeout(1200)
         n_inf = page.locator("article.product-card").count()
-        check("[feed] scroll infinito troca de termos", n_inf > 130 and len(set(FEED_TERMS)) > 4, f"{n_inf} cartões; {len(set(FEED_TERMS))} termos")
+        check("[feed] scroll infinito troca de termos", n_inf > 100 and len(set(FEED_TERMS)) >= 4 and all(_re3.search(r"[\u4e00-\u9fff]", t) for t in FEED_TERMS[:4]), f"{n_inf} cartões; {len(set(FEED_TERMS))} termos")
         check("[feed] rola com a página (sem caixa própria)", page.locator("section[aria-labelledby=para-ti] .results-scroll").count() == 0)
         ctx.close()
         # o feed é aleatório, não segue as pesquisas da conta (para incentivar a pesquisar)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, recent=["ténis jordan"]); page = ctx.new_page()
-        FEED_TERMS.clear()
+        FEED_TERMS.clear(); FEED_DIA.clear()
         page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000)
         check("[feed] não usa o histórico da conta", "ténis jordan" not in FEED_TERMS, str(FEED_TERMS[:5]))
         chip = page.locator("section[aria-labelledby=para-ti] button.rounded-full").first

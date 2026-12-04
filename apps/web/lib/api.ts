@@ -1,4 +1,4 @@
-import type { SearchRequest, SearchResponse, RateInfo } from "@community/shared";
+import type { Product, SearchRequest, SearchResponse, RateInfo } from "@community/shared";
 
 /**
  * Cliente da API Community Rep.
@@ -46,5 +46,15 @@ export async function getFeed(q: string, page = 1): Promise<SearchResponse> {
     return (await res.json()) as SearchResponse;
   } catch {
     return { ok: false, error: "Sem ligação.", code: "NETWORK" };
+  }
+}
+
+/** Feed do dia (o mesmo para todos durante o dia; abre logo porque fica em cache). */
+export async function getFeedDia(): Promise<{ ok: boolean; terms: [string, string][]; items: Product[] }> {
+  try {
+    const res = await fetch(`${API}/api/feed/dia`);
+    return await res.json();
+  } catch {
+    return { ok: false, terms: [], items: [] };
   }
 }

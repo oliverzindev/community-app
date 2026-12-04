@@ -34,3 +34,19 @@ export function shuffledFeedTerms(): [string, string][] {
   }
   return a;
 }
+
+/** Termos do dia: os mesmos para toda a gente durante o dia (Lisboa), por isso ficam em cache e o feed abre logo. */
+export function dayFeedTerms(day = lisbonDay(), n = 12): [string, string][] {
+  let seed = [...day].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const a = FEED_TERMS.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a.slice(0, n);
+}
+
+export function lisbonDay(d = new Date()): string {
+  return d.toLocaleDateString("en-CA", { timeZone: "Europe/Lisbon" }); // AAAA-MM-DD
+}

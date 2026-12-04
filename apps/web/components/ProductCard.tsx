@@ -32,7 +32,10 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
   }, [product.id]);
 
   const eur = toEur(product.priceCny, rate);
-  const img = isHttps(product.image) ? product.image : "";
+  const full = isHttps(product.image) ? product.image : "";
+  // miniatura leve para a grelha (o original pode ter vários MB); se falhar, volta ao original
+  const [usarOriginal, setUsarOriginal] = useState(false);
+  const img = usarOriginal ? full : miniatura(full);
   const title = product.titlePt || product.title;
   const badges = productBadges(product);
 
@@ -67,7 +70,7 @@ export function ProductCard({ product, rate }: { product: Product; rate: number 
               if (el?.complete && !loaded) setLoaded(true);
             }}
             onLoad={() => setLoaded(true)}
-            onError={() => setLoaded(true)}
+            onError={() => (img !== full ? setUsarOriginal(true) : setLoaded(true))}
             className={`product-img h-full w-full object-cover group-hover:scale-[1.06] ${loaded ? "opacity-100" : "opacity-0"}`}
           />
         ) : (
@@ -181,4 +184,12 @@ function clip(text: string, max: number): string {
   const cut = t.slice(0, max);
   const sp = cut.lastIndexOf(" ");
   return (sp > max * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:–-]+$/, "") + "…";
+}
+
+/** Miniatura das imagens do Alibaba/Xianyu (alicdn): 400 px em vez do original. */
+export function miniatura(url: string, px = 400): string {
+  if (!url || !/^https:\/\/[^/]*alicdn\.com\//.test(url)) return url;
+  if (/_\d+x\d+[^/]*$/.test(url)) return url; // já tem tamanho
+  if (!/\.(jpe?g|png|webp)$/i.test(url.split("?")[0])) return url;
+  return `${url.split("?")[0]}_${px}x${px}q90.jpg`;
 }
