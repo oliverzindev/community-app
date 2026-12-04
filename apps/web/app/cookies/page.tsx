@@ -5,7 +5,8 @@ export const metadata: Metadata = { title: "Política de cookies" };
 const COOKIES: [string, string, string][] = [
   ["sb-…-auth-token", "Mantém a tua sessão iniciada (Supabase).", "Até saíres ou a sessão expirar"],
   ["Armazenamento local do navegador", "Guarda o histórico de pesquisas da tua conta e preferências do site neste dispositivo.", "Até limpares os dados do navegador"],
-  ["Cookies da Stripe", "Só na página de pagamento da Stripe: segurança e prevenção de fraude.", "Definido pela Stripe"]
+  ["Cookies da Stripe", "Só na página de pagamento da Stripe: segurança e prevenção de fraude.", "Definido pela Stripe"],
+  ["YouTube (modo de privacidade)", "Só se carregares no play de um vídeo nos Guias. Usamos o youtube-nocookie, sem cookies de publicidade.", "Definido pelo YouTube"]
 ];
 
 export default function CookiesPage() {

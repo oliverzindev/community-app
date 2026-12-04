@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BRAND } from "@community/shared";
-import { IconBook, IconCart, IconSearch, IconDiscord } from "@/components/icons";
+import { IconBook, IconCart, IconDiscord } from "@/components/icons";
+import { YouTubeVideos } from "@/components/YouTubeVideos";
+import { CANAL, videosDoCanal } from "@/lib/server/youtube";
 import { PageHeader } from "@/components/PageHeader";
 
 export const metadata: Metadata = { title: "Guias e tutoriais" };
 
 const guides = [
-  { icon: <IconSearch size={18} />, t: "Como pesquisar bem", d: "Usa palavras simples em português. A plataforma traduz para chinês. Para marcas, escreve o nome em inglês." },
   { icon: <IconCart size={18} />, t: "Comprar na HipoBuy", d: "Copia o link do produto, cola no Custom Order / Fill and Buy da HipoBuy e confirma a encomenda.", href: "/como-comprar" },
-  { icon: <IconBook size={18} />, t: "Preços e taxas", d: "O preço em euros usa o câmbio da HipoBuy, o mesmo que vês lá. Não inclui portes internacionais nem a taxa de serviço do agente." },
   { icon: <IconDiscord size={18} />, t: "Ajuda da comunidade", d: "Dúvidas, QC e novidades no Discord da comunidade.", href: BRAND.links.discord }
 ];
 
-export default function GuiasPage() {
+// a lista de vídeos é lida do YouTube uma vez por dia
+export const revalidate = 86400;
+
+export default async function GuiasPage() {
+  const videos = await videosDoCanal();
   return (
     <div className="container-app max-w-4xl py-12">
       <PageHeader title="Guias e tutoriais" icon={<IconBook size={20} />} description="Tudo o que precisas para comprar nos marketplaces chineses sem complicações." />
@@ -31,6 +35,14 @@ export default function GuiasPage() {
           </div>
         ))}
       </div>
+
+      <section aria-labelledby="videos-t" className="mt-12">
+        <h2 id="videos-t" className="font-display text-xl font-bold text-ink">Vídeos do canal</h2>
+        <p className="mt-1.5 text-sm text-muted">Passo a passo em vídeo, do canal {CANAL.nome} no YouTube.</p>
+        <div className="mt-5">
+          <YouTubeVideos videos={videos} canalUrl={CANAL.url} />
+        </div>
+      </section>
     </div>
   );
 }
