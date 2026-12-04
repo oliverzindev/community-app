@@ -9,6 +9,8 @@ export function GET() {
   return NextResponse.json(
     {
       STRIPE_SECRET_KEY: tem("STRIPE_SECRET_KEY"),
+      inicio: key.slice(0, 8), // só o tipo da chave (ex.: rk_live_), nunca o resto
+      versao: (process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7),
       modo: key.startsWith("sk_test_") || key.startsWith("rk_test_") ? "teste" : key ? "real" : null,
       STRIPE_WEBHOOK_SECRET: tem("STRIPE_WEBHOOK_SECRET"),
       STRIPE_PRICE_PRO: tem("STRIPE_PRICE_PRO"),
