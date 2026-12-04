@@ -66,7 +66,7 @@ Ficheiros principais:
 | Tradução | `lib/server/translate.ts` (DeepL → Gemini → MyMemory), `gemini-translate.ts` |
 | Câmbio | `lib/server/exchange.ts` (taxa da HipoBuy, arredondada ao cêntimo para cima) |
 | Categorias HipoBuy | `lib/hipobuy-categories.ts` (113 códigos) |
-| SQL | `supabase/migrations/*` (aplicadas em produção por ordem, **exceto `20261203a_favoritos_por_conta.sql` e `20261203b_stripe_subscricao.sql`, por aplicar**: até lá os favoritos ficam no dispositivo separados por conta e sobem sozinhos quando a tabela existir) |
+| SQL | `supabase/migrations/*` (aplicadas em produção por ordem, **exceto `20261203a_favoritos_por_conta.sql`, `20261203b_stripe_subscricao.sql` e `20261204_limites_de_uso.sql`, por aplicar**: até lá os favoritos ficam no dispositivo separados por conta e sobem sozinhos quando a tabela existir) |
 
 ## 5. APIs externas
 
@@ -155,3 +155,11 @@ Atenção: títulos estão em maiúsculas por CSS — comparar em minúsculas.
 - Ligar: correr a migração `20261203b_stripe_subscricao.sql`; no Vercel (colados pelo Oliver/sócio): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `SUPABASE_SERVICE_ROLE_KEY`; webhook Stripe → `/api/stripe/webhook` (eventos checkout.session.completed e customer.subscription.*).
 - Na Stripe: Settings → Billing → "Send emails about upcoming renewals" ligado e "Upcoming renewal events" = 3 dias; portal do cliente ligado; URL dos Termos nas definições públicas (o Checkout exige aceitar os Termos).
 - Regras: renovação automática mensal; aviso 3 dias antes (email Stripe + faixa no site); cancelar em /planos (mantém Pro até ao fim do mês pago, pode retomar); 14 dias de desistência com reembolso total só na 1.ª subscrição (manual, pelo painel da Stripe). MB WAY não serve para subscrições.
+
+## Limites de uso (rate limit)
+
+`lib/server/rate-limit.ts` (valores em `LIMITES`). Por hora e por dia, por conta (ou por IP na rota da extensão):
+detalhe do produto 200/h e 1000/dia; títulos 150/h; páginas seguintes da pesquisa 200/h; loja do vendedor 20/h e 60/dia;
+pesquisa por foto 10/h e 30/dia; `/api/xianyu-detalhe` (extensão, sem conta) 60/h e 300/dia por IP, com cache de 12 h por anúncio.
+Passou o limite → 429 `RATE_LIMIT`. Conta na base de dados (`rate_hit`, migração `20261204_limites_de_uso.sql`); sem a
+migração conta na memória do servidor. O `/api/feed` usa a cache de dados, por isso mudar o URL não volta a pagar.

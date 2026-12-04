@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { SearchResponse } from "@community/shared";
 import { runSearchBlock, verifyQuery } from "@/lib/server/search";
 import { currentUser, getQuota, missingFunction, userIsPro, FREE_MAX_API_PAGE } from "@/lib/server/account";
+import { dentroDoLimite, MUITOS_PEDIDOS } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +61,9 @@ export async function POST(req: Request) {
     }
     logId = r?.log_id ?? null;
   } else {
+    // páginas seguintes não gastam do plano, mas cada uma é um pedido pago: trava scripts
+    if (!(await dentroDoLimite(supabase, "paginas", { uid: user.id })))
+      return NextResponse.json({ ok: false, code: "RATE_LIMIT", error: MUITOS_PEDIDOS } as SearchResponse, { status: 429 });
     const { data, error } = await supabase.rpc("log_search_page", { p_q: qPt, p_page: page, p_marketplace: marketplace });
     const r = data as { ok: boolean; reason?: string; log_id?: number } | null;
     if (!error && r && !r.ok)

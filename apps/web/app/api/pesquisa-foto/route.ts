@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { photoToQuery, visionConfigured, VisionError } from "@/lib/server/vision";
 import { currentUser, userIsPro } from "@/lib/server/account";
+import { dentroDoLimite, MUITOS_PEDIDOS } from "@/lib/server/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export async function POST(req: Request) {
   const { supabase, user } = await currentUser();
   if (!supabase || !user) return fail("AUTH_REQUIRED", "Entra na tua conta para pesquisar por foto.", 401);
   if (!(await userIsPro(supabase))) return fail("PRO_REQUIRED", "A pesquisa por foto é do plano Pro.", 403);
+  if (!(await dentroDoLimite(supabase, "foto", { uid: user.id }))) return fail("RATE_LIMIT", MUITOS_PEDIDOS, 429);
 
   let body: any;
   try {

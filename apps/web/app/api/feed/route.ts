@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { runSearch } from "@/lib/server/search";
+import { runSearchBlock } from "@/lib/server/search";
 import { isFeedTerm } from "@/lib/feed-terms";
 
 /**
@@ -18,7 +18,9 @@ export async function GET(req: Request) {
   if (q.length < 2) return NextResponse.json({ ok: false, error: "Termo em falta." }, { status: 400 });
   // só os termos do feed: sem isto, o feed público servia de pesquisa grátis sem conta
   if (!isFeedTerm(q)) return NextResponse.json({ ok: false, error: "Termo fora do feed." }, { status: 403 });
-  const { status, body } = await runSearch(q, "xianyu", "relevance", page);
+  // runSearchBlock guarda cada página na cache de dados (6 h): mesmo com o URL alterado
+  // (?x=1 salta a cache da CDN), o mesmo termo não volta a ser pago
+  const { status, body } = await runSearchBlock(q, "xianyu", "relevance", page, 1, undefined, 8000);
   const cache = body.ok && body.items?.length ? "public, max-age=600, s-maxage=21600, stale-while-revalidate=86400" : "no-store";
   return NextResponse.json(body, { status, headers: { "cache-control": cache } });
 }

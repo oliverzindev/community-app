@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { currentUser, userIsPro } from "@/lib/server/account";
+import { dentroDoLimite, MUITOS_PEDIDOS } from "@/lib/server/rate-limit";
 import { getXianyuDetail } from "@/lib/server/product-detail";
 import { continueStore, startStore, storeConfigured, storeUrl, type StoreStep } from "@/lib/server/seller-store";
 
@@ -45,6 +46,8 @@ export async function GET(req: Request) {
   let userId = sp.get("user") || "";
   const item = sp.get("item") || "";
   const runTok = sp.get("run") || "";
+  // só conta lojas novas (continuar a ler a mesma loja não conta)
+  if (!runTok && !(await dentroDoLimite(supabase, "loja", { uid: user.id }))) return json({ ok: false, code: "RATE_LIMIT", error: MUITOS_PEDIDOS }, 429);
   let seller: { nick?: string; avatar?: string; userId?: string } = {};
   let step: StoreStep;
 
