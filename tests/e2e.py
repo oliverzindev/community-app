@@ -233,9 +233,10 @@ with sync_playwright() as pw:
         href = page.locator('article.product-card a:has-text("HipoBuy")').first.get_attribute("href")
         check(f"[{vp}] botão HipoBuy direto com convite", href and "hipobuy.com/product/" in href and "inviteCode=F9WKIDYKC" in href, href)
         if MOCK:
-            check(f"[{vp}] 1.ª página tem 30 produtos (3 páginas da API)", n1 == 30, f"{n1} cartões")
-        # scroll infinito: ao descer chegam mais produtos, sem caixa com scroll própria
-        check(f"[{vp}] sem paginação numerada", page.locator('nav[aria-label="Páginas de resultados"]').count() == 0)
+            # a 1.ª resposta traz 10; se o ecrã ainda não está cheio, os outros 10 chegam logo a seguir
+            check(f"[{vp}] a 1.ª página tem no máximo 20 produtos (10 de cada vez)", n1 in (10, 20), f"{n1} cartões")
+        if n1 == 10:
+            check(f"[{vp}] sem botões de página antes de acabar a página", page.locator('nav[aria-label="Páginas de resultados"]').count() == 0)
         inner = page.evaluate("[...document.querySelectorAll('main *')].filter(e => ['auto','scroll'].includes(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20 && e.querySelector('article.product-card')).length")
         check(f"[{vp}] produtos sem caixa de scroll própria (scroll da página)", inner == 0, f"{inner} caixas")
         t1 = page.locator("article.product-card h3").first.inner_text()
@@ -244,10 +245,22 @@ with sync_playwright() as pw:
             if page.locator("article.product-card").count() > n1: break
         page.wait_for_timeout(800)
         n2 = page.locator("article.product-card").count()
-        check(f"[{vp}] ao descer carrega mais produtos", n2 > n1, f"{n1} → {n2}")
+        check(f"[{vp}] ao descer a página fica completa", n2 == 20 if MOCK else n2 >= n1, f"{n1} → {n2}")
         if MOCK:
-            check(f"[{vp}] o bloco seguinte vem das páginas 4–6 da API", n2 == 60 and "4-0" in page.locator("article.product-card h3").nth(30).inner_text(), f"{n2}")
+            check(f"[{vp}] a página fica com 20 produtos (2.ª página da API)", n2 == 20 and "2-0" in page.locator("article.product-card h3").nth(10).inner_text(), f"{n2}")
+            nav = page.locator('nav[aria-label="Páginas de resultados"]')
+            check(f"[{vp}] no fim da página aparecem os botões de página", nav.count() == 1)
         check(f"[{vp}] os primeiros produtos continuam lá", page.locator("article.product-card h3").first.inner_text() == t1)
+        if MOCK:
+            page.locator('nav[aria-label="Páginas de resultados"] button', has_text=re.compile(r"^2$")).click(); page.wait_for_timeout(1500)
+            check(f"[{vp}] Pro: a página 2 abre com os produtos da 3.ª página da API", page.locator("article.product-card").count() in (10, 20) and "3-0" in page.locator("article.product-card h3").first.inner_text(), page.locator("article.product-card h3").first.inner_text()[:30])
+            for _ in range(8):
+                page.evaluate("window.scrollBy(0, 4000)"); page.wait_for_timeout(500)
+                if page.locator("article.product-card").count() > 10: break
+            page.wait_for_timeout(600)
+            check(f"[{vp}] Pro: na página 2 o scroll também junta os outros 10", page.locator("article.product-card").count() == 20)
+            page.locator('nav[aria-label="Páginas de resultados"] button', has_text="Anterior").click(); page.wait_for_timeout(1500)
+            check(f"[{vp}] 'Anterior' volta à página 1", "1-0" in page.locator("article.product-card h3").first.inner_text())
         page.evaluate("window.scrollTo(0, 0)"); page.wait_for_timeout(300)
         if vp == "desktop":
             page.screenshot(path=f"{OUT}/desktop_resultados.png")
@@ -662,7 +675,8 @@ with sync_playwright() as pw:
             page.locator("aside label").filter(has=page.locator("span > span", has_text=_re5.compile(f"^{nome}$"))).locator("input[type=checkbox]").check()
         page.wait_for_timeout(3500)
         cards = page.locator("article.product-card").all_inner_texts()
-        check("[filtros] 'Novo' + 'Com inspeção' aplicam-se na hora e vão buscar mais produtos quando ficam poucos", len(cards) >= 12 and all("Novo" in c and "Com inspeção" in c for c in cards) and len(SENT_PAGES) > n0, f"{len(cards)} cartões, {len(SENT_PAGES) - n0} blocos extra")
+        maxp = max(x[1] for x in SENT_PAGES[n0:]) if SENT_PAGES[n0:] else 0
+        check("[filtros] 'Novo' + 'Com inspeção' aplicam-se na hora, só nesta página (não vão buscar páginas extra)", len(cards) >= 1 and all("Novo" in c and "Com inspeção" in c for c in cards) and maxp <= 3, f"{len(cards)} cartões, página máx. pedida {maxp}")
         check("[filtros] aparece 'Limpar filtros'", page.locator('aside button:has-text("Limpar filtros")').count() == 1)
         page.locator('aside button:has-text("Limpar filtros")').click(); page.wait_for_timeout(800)
         check("[filtros] 'Limpar filtros' mostra tudo outra vez", page.locator("article.product-card").count() > len(cards))
@@ -732,8 +746,8 @@ with sync_playwright() as pw:
             if page.locator("article.product-card").count() > n: break
         later = [x for x in SENT_PAGES if x[1] > 1]
         check("[páginas] blocos seguintes reutilizam a pesquisa em chinês assinada", bool(later) and all(x[2] == "测试 poucos" and x[3] for x in later), str(later[:3]))
-        check("[páginas] a 1.ª pesquisa pede as 3 páginas num só pedido", [x[1] for x in SENT_PAGES][:2] == [1, 4], str([x[1] for x in SENT_PAGES][:4]))
-        check("[páginas] com 8 produtos por página da API, ao descer continuam a chegar mais", page.locator("article.product-card").count() > n >= 8, f"{n} → {page.locator('article.product-card').count()}")
+        check("[páginas] a 1.ª pesquisa pede 1 página e depois a 2.ª", [x[1] for x in SENT_PAGES][:2] == [1, 2], str([x[1] for x in SENT_PAGES][:4]))
+        check("[páginas] com 8 produtos por página da API, a página junta as 2 partes", page.locator("article.product-card").count() == 16, f"{n} → {page.locator('article.product-card').count()}")
         ctx.close()
 
     # Plano Grátis: cadeados nas funções Pro; Pro: painel de IA
@@ -751,12 +765,16 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
         for _ in range(12):
             page.evaluate("window.scrollBy(0, 5000)"); page.wait_for_timeout(500)
-            if page.get_by_role("button", name=re.compile("Ver mais com o Pro")).count(): break
+            if page.get_by_role("button", name=re.compile("Ver a página 2 com o Pro")).count(): break
         page.wait_for_timeout(500)
         nc = page.locator("article.product-card").count()
-        check("[grátis] desce até 60 produtos e depois mostra o convite Pro", nc == 60 and page.get_by_role("button", name=re.compile("Ver mais com o Pro")).count() == 1, f"{nc} cartões")
-        page.get_by_role("button", name=re.compile("Ver mais com o Pro")).click(); page.wait_for_timeout(400)
-        check("[grátis] convite abre janela Pro", page.locator('[role=dialog]').count() == 1 and "todos os resultados com o pro" in page.locator('[role=dialog]').inner_text().lower())
+        check("[grátis] vê a 1.ª página (20 produtos) e depois o convite Pro", nc == 20 and page.get_by_role("button", name=re.compile("Ver a página 2 com o Pro")).count() == 1, f"{nc} cartões")
+        check("[grátis] botão da página 2 com cadeado", page.locator('nav[aria-label="Páginas de resultados"] button', has_text="🔒 2").count() == 1)
+        page.locator('nav[aria-label="Páginas de resultados"] button', has_text="🔒 2").click(); page.wait_for_timeout(400)
+        check("[grátis] página 2 abre a janela Pro (não carrega)", page.locator('[role=dialog]').count() == 1 and "páginas seguintes com o pro" in page.locator('[role=dialog]').inner_text().lower() and page.locator("article.product-card").count() == 20)
+        page.keyboard.press("Escape"); page.wait_for_timeout(400)
+        page.get_by_role("button", name=re.compile("Ver a página 2 com o Pro")).click(); page.wait_for_timeout(400)
+        check("[grátis] convite abre janela Pro", page.locator('[role=dialog]').count() == 1 and "páginas seguintes com o pro" in page.locator('[role=dialog]').inner_text().lower())
         page.screenshot(path=f"{OUT}/gratis_limite_scroll.png")
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
         page.evaluate("window.scrollTo(0, 0)"); page.wait_for_timeout(300)

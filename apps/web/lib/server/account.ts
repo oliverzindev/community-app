@@ -42,7 +42,8 @@ export async function userIsPro(supabase: SupabaseClient): Promise<boolean> {
 }
 
 /** No Grátis vê-se até esta página da API (2 páginas do site × 3 páginas da API). */
-export const FREE_MAX_API_PAGE = 6;
+/** Grátis: só a 1.ª página do site (2 páginas da API = 20 produtos). */
+export const FREE_MAX_API_PAGE = 2;
 
 /**
  * Últimas pesquisas desta conta (termos diferentes, mais recentes primeiro), para o feed "Para ti".

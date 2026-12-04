@@ -57,7 +57,7 @@ export const PLANS = [
   {
     id: "free", name: "Grátis", price: "0 €", per: "", searches: 6,
     tagline: "Para conhecer o site e fazer umas pesquisas por semana.",
-    perks: ["6 pesquisas por semana, por texto", "Os primeiros 60 produtos de cada pesquisa", "Filtros de preço e estado", "Preço do produto em euros", "Favoritos e histórico sem limite"]
+    perks: ["6 pesquisas por semana, por texto", "A 1.ª página de cada pesquisa (20 produtos)", "Filtros de preço e estado", "Preço do produto em euros", "Favoritos e histórico sem limite"]
   },
   {
     id: "pro", name: "Pro", price: "19,90 €", oldPrice: "24,90 €", per: "/mês", searches: 10,
@@ -65,7 +65,7 @@ export const PLANS = [
     perks: [
       "10 pesquisas por dia, cerca de 300 por mês (no Grátis são 24)",
       "Pesquisa por foto: tiras uma foto e encontramos o produto no Xianyu",
-      "Resultados sem limite: continuas a descer e os produtos seguintes já estão carregados",
+      "Todas as páginas de resultados, e cada uma já está carregada quando chegas lá",
       "Loja completa de cada vendedor, para veres tudo o que ele vende",
       "Filtro de melhores lojas e vendedores confiáveis",
       AI_ENABLED ? "IA: preço final até casa, com frete HipoBuy e IVA" : "IA: preço final até casa, com frete HipoBuy e IVA (em breve)",
@@ -142,7 +142,7 @@ const TITLES: Record<GateReason, { title: string; text: string }> = {
   limit: { title: "Chegaste ao limite de pesquisas", text: "Passa para o Pro e fica com 10 pesquisas por dia, pesquisa por foto e todos os resultados de cada pesquisa." },
   "pro-photo": { title: "Pesquisa por foto é Pro", text: "Tira uma foto ou carrega uma imagem e encontramos o produto no Xianyu. Disponível no plano Pro." },
   "pro-shops": { title: "Lojas e filtros de lojas são Pro", text: "Abre a loja completa de cada vendedor e filtra por melhores lojas e vendedores confiáveis. Disponível no plano Pro." },
-  "pro-pages": { title: "Vê todos os resultados com o Pro", text: "No Grátis vês os primeiros 60 produtos de cada pesquisa. No Pro continuas a descer sem limite e os seguintes já estão carregados." },
+  "pro-pages": { title: "Vê as páginas seguintes com o Pro", text: "No Grátis vês a 1.ª página de cada pesquisa (20 produtos). No Pro passas às páginas seguintes, e cada uma já está carregada quando chegas lá." },
   "pro-ai": { title: "Funções de IA são Pro", text: "Preço final até casa (frete + IVA) e análise de risco de cada anúncio. Disponível no plano Pro." }
 };
 

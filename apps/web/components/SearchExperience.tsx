@@ -43,12 +43,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const [rate, setRate] = useState<number | null>(null);
   const [filters, setFilters] = useState<FilterState>(emptyFilters());
   const [applied, setApplied] = useState<FilterState>(emptyFilters());
-  // paginação: cada página do site junta API_POR_PAGINA páginas da API (10 produtos cada)
-  const [apiPage, setApiPage] = useState(1); // última página da API já carregada
-  const [bounds, setBounds] = useState<number[]>([0]); // índice em `raw` onde começa cada página do site
-  const [more, setMore] = useState(false);
-  const [filling, setFilling] = useState(false); // a completar a 1.ª página (páginas 2–3 da API)
+  // páginas: cada página do site = API_POR_PAGINA páginas da API (10 produtos cada).
+  // Dentro da página há scroll infinito: chegam 10, e os outros 10 ao descer.
+  const [sitePage, setSitePage] = useState(1);
+  const [half, setHalf] = useState(1); // quantas páginas da API já estão nesta página do site
+  const [lastKnownPage, setLastKnownPage] = useState(1); // maior página do site que se sabe existir
+  const [more, setMore] = useState(false); // a API tem mais produtos a seguir aos já carregados
   const [loadingMore, setLoadingMore] = useState(false);
+  const [pageLoading, setPageLoading] = useState(false); // a trocar de página
   const [falhou, setFalhou] = useState(false); // o último bloco falhou: mostra "tentar de novo"
   // última pesquisa feita; zh/sig = pesquisa em chinês da 1.ª página, reutilizada nas seguintes
   const lastSearch = useRef<{ q: string; mk: MarketplaceId; s: SortKey; zh?: string; sig?: string }>({ q: "", mk: "xianyu" as MarketplaceId, s: "relevance" });
@@ -106,13 +108,13 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       const ac = new AbortController();
       abortRef.current = ac;
       setLoading(true);
-      setFilling(false);
       setError(null);
       setShop(null);
       pushHistory(query.trim(), mk);
       router.replace(url, { scroll: false });
       try {
-        const res = await searchProducts({ q: sent, marketplace: mk, sort: s, kind: apiQuery ? "photo" : "text", page: 1, pages: API_POR_PAGINA }, ac.signal);
+        // só a 1.ª página da API (10 produtos): aparece mais depressa; os outros 10 chegam ao descer
+        const res = await searchProducts({ q: sent, marketplace: mk, sort: s, kind: apiQuery ? "photo" : "text", page: 1, pages: 1 }, ac.signal);
         if (res.quota) setQuota(res.quota);
         if (!res.ok) {
           if (res.code === "AUTH_REQUIRED") gate("search");
@@ -123,10 +125,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
         } else {
           const first = (res.items || []).map((it) => ({ ...it, marketplace: mk }));
           lastSearch.current = { q: sent, mk, s, zh: res.query, sig: res.qSig };
-          // o bloco inteiro (30 produtos) chega de uma vez
           setRaw(first);
-          setBounds([0]);
-          setApiPage(res.lastPage ?? API_POR_PAGINA);
+          setSitePage(1);
+          setHalf(1);
+          setLastKnownPage(1);
           setMore(res.hasMore ?? first.length >= 10);
           setFalhou(false);
           setLoading(false);
@@ -139,79 +141,108 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
           setRaw([]);
         }
       } finally {
-        if (!ac.signal.aborted) {
-          setLoading(false);
-          setFilling(false);
-        }
+        if (!ac.signal.aborted) setLoading(false);
       }
     },
     [router, pathname, user, gate, setQuota, preencherTitulos]
   );
 
-  // scroll infinito: ao chegar ao fim junta mais um bloco (API_POR_PAGINA páginas da API)
-  const bloqueado = !pro && bounds.length >= FREE_PAGES;
-  const loadNext = useCallback(async () => {
-    if (loadingMore || !more || loading || filling) return;
-    if (!proRef.current && bounds.length >= FREE_PAGES) return;
+  const apiIndex = (pg: number, h: number) => (pg - 1) * API_POR_PAGINA + h; // página da API
+  const paginaCompleta = half >= API_POR_PAGINA || !more;
+  // Grátis: só a 1.ª página do site (o servidor também verifica)
+  const bloqueado = !pro && more && paginaCompleta && sitePage >= FREE_SITE_PAGES;
+
+  // Guarda pedidos feitos em segundo plano, para a próxima parte aparecer logo
+  const prefetch = useRef<{ key: string; promise: ReturnType<typeof fetchBlock> } | null>(null);
+  const pedir = useCallback((api: number) => {
     const ls = { ...lastSearch.current };
-    const { q: lq, mk, s } = ls;
-    if (!lq) return;
-    // Pro: o bloco seguinte já foi pedido em segundo plano → aparece logo
-    const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
+    const key = `${ls.q}|${ls.mk}|${ls.s}|${api}`;
     const pre = prefetch.current?.key === key ? prefetch.current.promise : null;
     prefetch.current = null;
+    return pre ?? fetchBlock(ls, api, 1);
+  }, []);
+
+  // scroll infinito DENTRO da página: ao chegar ao fim junta a parte seguinte desta página
+  const loadNext = useCallback(async () => {
+    if (loadingMore || loading || pageLoading || !more || half >= API_POR_PAGINA || !lastSearch.current.q) return;
     setLoadingMore(true);
     try {
-      const blk = await (pre ?? fetchBlock(ls, apiPage + 1, API_POR_PAGINA));
-      if (blk.error) toast(blk.error, "err");
-      const prev = raw || [];
-      const add = dedupe(prev, blk.items).slice(prev.length);
-      if (add.length === 0) {
-        // sem produtos novos: só acaba de vez se não houve erro
-        if (!blk.error) setMore(false);
-        else setFalhou(true);
+      const blk = await pedir(apiIndex(sitePage, half + 1));
+      if (blk.error) {
+        toast(blk.error, "err");
+        setFalhou(true);
         return;
       }
-      setFalhou(!!blk.error);
-      setRaw([...prev, ...add]);
+      // junta à lista ATUAL (não à de quando o pedido começou), para não desfazer títulos já traduzidos
+      const prev = raw || [];
+      const add = dedupe(prev, blk.items).slice(prev.length);
+      setFalhou(false);
+      setRaw((cur) => dedupe(cur || [], add));
       if (blk.pendingTitles) preencherTitulos(add);
-      setBounds((b) => [...b, prev.length]);
-      setApiPage(blk.last);
-      setMore(blk.full || !!blk.error);
+      setHalf((h) => h + 1);
+      setMore(blk.full && blk.items.length > 0);
+      if (blk.full && blk.items.length > 0) setLastKnownPage((n) => Math.max(n, sitePage + 1));
     } catch {
       setFalhou(true);
     } finally {
       setLoadingMore(false);
     }
-  }, [loadingMore, more, loading, filling, bounds, apiPage, raw, toast, preencherTitulos]);
+  }, [loadingMore, loading, pageLoading, more, half, sitePage, raw, toast, preencherTitulos, pedir]);
   const loadNextRef = useRef(loadNext);
   loadNextRef.current = loadNext;
   const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !more || bloqueado || falhou || loadingMore || filling || loading || typeof IntersectionObserver === "undefined") return;
+    if (!el || paginaCompleta || falhou || loadingMore || loading || pageLoading || typeof IntersectionObserver === "undefined") return;
     const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && loadNextRef.current(), { rootMargin: "0px 0px 900px 0px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [more, bloqueado, falhou, loadingMore, filling, loading, raw]);
+  }, [paginaCompleta, falhou, loadingMore, loading, pageLoading, raw]);
 
-
-  // Pro: pede a página seguinte em segundo plano, para a troca de página ser instantânea
-  const prefetch = useRef<{ key: string; promise: ReturnType<typeof fetchBlock> } | null>(null);
+  // pede em segundo plano a parte seguinte (e, no Pro, o início da página seguinte)
   useEffect(() => {
-    if (!pro || !more || loading || filling || loadingMore || !raw) return;
+    if (!raw || loading || pageLoading || loadingMore || !more || !lastSearch.current.q) return;
+    let api: number | null = null;
+    if (half < API_POR_PAGINA) api = apiIndex(sitePage, half + 1);
+    else if (pro) api = apiIndex(sitePage + 1, 1);
+    if (api == null) return;
     const ls = { ...lastSearch.current };
-    const { q: lq, mk, s } = ls;
-    if (!lq) return;
-    const key = `${lq}|${mk}|${s}|${apiPage + 1}`;
+    const key = `${ls.q}|${ls.mk}|${ls.s}|${api}`;
     if (prefetch.current?.key === key) return;
-    const promise = fetchBlock(ls, apiPage + 1, API_POR_PAGINA);
+    const promise = fetchBlock(ls, api, 1);
     promise.catch(() => {
       if (prefetch.current?.key === key) prefetch.current = null;
     });
     prefetch.current = { key, promise };
-  }, [pro, more, loading, filling, loadingMore, raw, apiPage]);
+  }, [raw, loading, pageLoading, loadingMore, more, half, sitePage, pro]);
 
+  // trocar de página (a partir da 2.ª é do Pro)
+  const goToPage = useCallback(
+    async (pg: number) => {
+      if (pg < 1 || pg === sitePage || pageLoading || !lastSearch.current.q) return;
+      if (pg > FREE_SITE_PAGES && !proRef.current) return gate("pro-pages");
+      setPageLoading(true);
+      setFalhou(false);
+      scrollToResults();
+      try {
+        const blk = await pedir(apiIndex(pg, 1));
+        if (blk.error) {
+          toast(blk.error, "err");
+          return;
+        }
+        setRaw(blk.items);
+        setSitePage(pg);
+        setHalf(1);
+        setMore(blk.full && blk.items.length > 0);
+        if (blk.pendingTitles) preencherTitulos(blk.items);
+      } catch {
+        toast("Não foi possível abrir a página.", "err");
+      } finally {
+        setPageLoading(false);
+      }
+    },
+    [sitePage, pageLoading, gate, pedir, toast, preencherTitulos, scrollToResults]
+  );
 
   // pesquisa vinda do endereço (?q=): espera até se saber se há sessão, e corre uma vez
   const ranFromUrl = useRef(false);
@@ -277,17 +308,6 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
   // aplica filtros client-side sobre os resultados reais
   const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || !pro || p.sellerName === shop)) : null), [raw, passes, shop, pro]);
-
-  // com filtros que deixam poucos produtos, vai buscar mais blocos sozinho (até 4) em vez de mostrar 0 ou 1
-  const autoMais = useRef({ key: "", n: 0 });
-  useEffect(() => {
-    const key = `${JSON.stringify(applied)}|${lastSearch.current.q}|${shop}`;
-    if (autoMais.current.key !== key) autoMais.current = { key, n: 0 };
-    if (!(filtersActive(applied) || shop) || !items || items.length >= 12) return;
-    if (!more || bloqueado || falhou || loadingMore || loading || filling || autoMais.current.n >= 4) return;
-    autoMais.current.n++;
-    loadNext();
-  }, [items, applied, shop, more, bloqueado, falhou, loadingMore, loading, filling, loadNext]);
 
   // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
   // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
@@ -528,13 +548,14 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
             {!loading && error && (
               <div className="card p-8 text-center"><p className="text-ink">{error}</p><p className="mt-1 text-sm text-faint">Tenta de novo ou muda os termos.</p></div>
             )}
-            {!loading && !error && items && items.length === 0 && !(raw && raw.length && (more && !bloqueado)) && (
+            {!loading && !pageLoading && !error && items && items.length === 0 && !loadingMore && !(raw && raw.length && !paginaCompleta) && (
               <div className="card p-10 text-center text-muted">
-                <p className="text-ink">{raw && raw.length ? "Nenhum resultado com estes filtros." : "Sem resultados."}</p>
-                <p className="mt-1 text-sm text-faint">{raw && raw.length ? "Ajusta os filtros para ver mais produtos." : "Experimenta outros termos."}</p>
+                <p className="text-ink">{raw && raw.length ? "Nenhum produto desta página passa nos filtros." : "Sem resultados."}</p>
+                <p className="mt-1 text-sm text-faint">{raw && raw.length ? (more ? "Ajusta os filtros ou vê a página seguinte." : "Ajusta os filtros para ver mais produtos.") : "Experimenta outros termos."}</p>
               </div>
             )}
-            {!loading && !error && items && items.length > 0 && (
+            {pageLoading && <ResultsSkeleton />}
+            {!loading && !pageLoading && !error && items && items.length > 0 && (
               <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
                 {items.map((p, i) => (
                   <motion.div
@@ -549,13 +570,18 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                 ))}
               </div>
             )}
-            {!loading && !error && raw && raw.length > 0 && (
+            {!loading && !pageLoading && !error && raw && raw.length > 0 && (
               <ResultsFooter
-                filling={filling || loadingMore}
+                loadingMore={loadingMore}
+                pageDone={paginaCompleta}
                 more={more}
                 locked={bloqueado}
                 failed={falhou}
                 sentinelRef={sentinel}
+                page={sitePage}
+                lastPage={Math.max(lastKnownPage, more ? sitePage + 1 : sitePage)}
+                pro={pro}
+                onPage={goToPage}
                 onRetry={() => {
                   setFalhou(false);
                   loadNext();
@@ -640,11 +666,11 @@ function SidePanel() {
   );
 }
 
-/** No plano Grátis vêem-se só 2 blocos de 30 produtos (60) por pesquisa (o servidor também verifica). */
-const FREE_PAGES = 2;
+/** No plano Grátis vê-se só a 1.ª página (20 produtos) de cada pesquisa (o servidor também verifica). */
+const FREE_SITE_PAGES = 1;
 
-/** Cada página do site = 3 páginas da API (30 produtos; 6 linhas no PC, 15 no telemóvel). */
-const API_POR_PAGINA = 3;
+/** Cada página do site = 2 páginas da API (20 produtos: 4 linhas no PC). */
+const API_POR_PAGINA = 2;
 
 function dedupe(prev: Product[], add: Product[]): Product[] {
   const seen = new Set(prev.map((p) => `${p.marketplace}-${p.id}`));
@@ -692,9 +718,17 @@ async function titlesFor(items: Product[]): Promise<Record<string, string>> {
   }
 }
 
-/** Páginas: ‹ 1 2 3 … › — a seguinte à última carregada vai buscar mais produtos. */
-function ResultsFooter({ filling, more, locked, failed, sentinelRef, onRetry, onPro }: { filling: boolean; more: boolean; locked: boolean; failed: boolean; sentinelRef: React.RefObject<HTMLDivElement>; onRetry: () => void; onPro: () => void }) {
-  if (filling)
+/**
+ * Fim da lista: dentro da página, scroll infinito (a parte seguinte chega ao descer);
+ * no fim da página, os botões de página. A partir da 2.ª página é do Pro.
+ */
+function ResultsFooter(props: {
+  loadingMore: boolean; pageDone: boolean; more: boolean; locked: boolean; failed: boolean;
+  sentinelRef: React.RefObject<HTMLDivElement>; page: number; lastPage: number; pro: boolean;
+  onPage: (p: number) => void; onRetry: () => void; onPro: () => void;
+}) {
+  const { loadingMore, pageDone, more, locked, failed, sentinelRef, page, lastPage, pro, onPage, onRetry, onPro } = props;
+  if (loadingMore)
     return (
       <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5" aria-label="A carregar mais produtos">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -705,22 +739,49 @@ function ResultsFooter({ filling, more, locked, failed, sentinelRef, onRetry, on
         ))}
       </div>
     );
-  if (more && locked)
-    return (
-      <div className="card mt-5 flex flex-col items-center gap-3 p-6 text-center">
-        <p className="font-semibold text-ink">Há mais produtos nesta pesquisa</p>
-        <p className="max-w-md text-sm text-muted">No plano Grátis vês os primeiros 60. Com o Pro continuas a descer sem limite e os produtos seguintes já estão carregados quando chegas lá.</p>
-        <button type="button" onClick={onPro} className="btn btn-primary px-5 py-2.5">🔒 Ver mais com o Pro</button>
-      </div>
-    );
-  if (more && failed)
+  if (!pageDone && failed)
     return (
       <div className="mt-5 flex justify-center">
         <button type="button" onClick={onRetry} className="btn btn-ghost text-sm">Não carregou. Tentar de novo</button>
       </div>
     );
-  if (more) return <div ref={sentinelRef} className="flex h-14 items-center justify-center text-xs text-faint">A carregar mais…</div>;
-  return <p className="py-6 text-center text-xs text-faint">Chegaste ao fim dos resultados.</p>;
+  if (!pageDone) return <div ref={sentinelRef} className="flex h-14 items-center justify-center text-xs text-faint">A carregar mais…</div>;
+
+  // páginas à volta da atual: 1 … 4 5 [6] 7
+  const nums = Array.from(new Set([1, page - 2, page - 1, page, page + 1].filter((n) => n >= 1 && n <= lastPage))).sort((a, b) => a - b);
+  return (
+    <div className="mt-6 space-y-4">
+      {locked && (
+        <div className="card flex flex-col items-center gap-3 p-6 text-center">
+          <p className="font-semibold text-ink">Há mais produtos nesta pesquisa</p>
+          <p className="max-w-md text-sm text-muted">No plano Grátis vês a 1.ª página (20 produtos). Com o Pro passas às páginas seguintes, e cada uma já está carregada quando chegas lá.</p>
+          <button type="button" onClick={onPro} className="btn btn-primary px-5 py-2.5">🔒 Ver a página 2 com o Pro</button>
+        </div>
+      )}
+      {(page > 1 || more) && (
+        <nav aria-label="Páginas de resultados" className="flex flex-wrap items-center justify-center gap-1.5">
+          <button type="button" onClick={() => onPage(page - 1)} disabled={page <= 1} className="btn btn-ghost px-3 py-2 text-sm disabled:opacity-40">‹ Anterior</button>
+          {nums.map((n, i) => (
+            <span key={n} className="flex items-center gap-1.5">
+              {i > 0 && n - nums[i - 1] > 1 && <span className="px-1 text-faint">…</span>}
+              <button
+                type="button"
+                onClick={() => onPage(n)}
+                aria-current={n === page ? "page" : undefined}
+                className={`btn min-w-[2.5rem] px-3 py-2 text-sm ${n === page ? "btn-primary" : "btn-ghost"}`}
+              >
+                {n > 1 && !pro ? `🔒 ${n}` : n}
+              </button>
+            </span>
+          ))}
+          <button type="button" onClick={() => (more ? onPage(page + 1) : undefined)} disabled={!more} className="btn btn-ghost px-3 py-2 text-sm disabled:opacity-40">
+            {!pro && more ? "🔒 Seguinte ›" : "Seguinte ›"}
+          </button>
+        </nav>
+      )}
+      {!more && <p className="py-2 text-center text-xs text-faint">Chegaste ao fim dos resultados.</p>}
+    </div>
+  );
 }
 
 /** Caixa de sugestões por baixo da barra. onMouseDown evita perder o foco antes do clique. */

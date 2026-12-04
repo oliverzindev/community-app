@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   // Funções Pro: pesquisa por foto e páginas além da 2.ª página do site
   if ((kind === "photo" || lastPage > FREE_MAX_API_PAGE) && !(await userIsPro(supabase)))
     return NextResponse.json(
-      { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês os primeiros 60 produtos. Passa para o Pro para ver todos." } as SearchResponse,
+      { ok: false, code: "PRO_REQUIRED", error: kind === "photo" ? "A pesquisa por foto é do plano Pro." : "No plano Grátis vês a 1.ª página (20 produtos). Passa para o Pro para ver as seguintes." } as SearchResponse,
       { status: 403 }
     );
 
@@ -73,7 +73,8 @@ export async function POST(req: Request) {
 
   // páginas seguintes: reutiliza a pesquisa em chinês da 1.ª página (se a assinatura bater certo)
   const fixedZh = page > 1 && typeof body.qZh === "string" && body.qZh && verifyQuery(qPt, body.qZh, body.qSig) ? body.qZh : undefined;
-  const { status, body: out, paidCalls } = await runSearchBlock(qPt, marketplace, sort, page, count, fixedZh);
+  // espera pouco pelos títulos: os produtos aparecem logo e os títulos em PT chegam a seguir
+  const { status, body: out, paidCalls } = await runSearchBlock(qPt, marketplace, sort, page, count, fixedZh, 800);
   if (logId != null) {
     // custo real: ¥0,10 por chamada paga ao fornecedor (as que vieram da cache não custam nada)
     await supabase.rpc("finish_search", { p_log_id: logId, p_items: out.items?.length ?? 0, p_took_ms: out.tookMs ?? 0, p_q_zh: out.query ?? "", p_cost_cny: Math.round(paidCalls * 0.1 * 100) / 100 });
