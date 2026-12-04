@@ -23,7 +23,7 @@ export function emptyFilters(): FilterState {
 }
 
 const CONDS: { key: keyof Conditions; label: string; hint: string }[] = [
-  { key: "novo", label: "Novo", hint: "Estado “全新” declarado no Xianyu" },
+  { key: "novo", label: "Novo", hint: "Estado “全新” no Xianyu ou no título do anúncio" },
   { key: "usado", label: "Usado", hint: "Inclui “quase novo” e com marcas de uso" },
   { key: "inspecao", label: "Com inspeção", hint: "Verificado pelo serviço 验货宝 do Xianyu" }
 ];
@@ -45,6 +45,7 @@ export function Filters({
   counts: Partial<Record<MarketplaceId, number>>;
   onChange: (f: FilterState) => void;
   onApply: () => void;
+  /** limpa todos os filtros (os filtros aplicam-se sozinhos ao mudar) */
   /** Plano Grátis: os filtros de lojas aparecem com cadeado e abrem a janela do Pro. */
   shopsLocked?: boolean;
   onLocked?: () => void;
@@ -150,24 +151,40 @@ export function Filters({
         </div>
       </div>
 
-      <button onClick={onApply} className="btn btn-primary mt-5 w-full">Aplicar filtros</button>
+      {filtersActive(value) && (
+        <button type="button" onClick={onApply} className="btn btn-ghost mt-5 w-full">Limpar filtros</button>
+      )}
     </aside>
   );
 }
 
 /**
- * Aplica os filtros de estado com os dados oficiais do anúncio:
- * - Novo/Usado vêm da etiqueta de estado do Xianyu (conditionKind).
- *   Com os dois marcados, aceita qualquer um dos dois.
- * - "Com inspeção" é um requisito extra (验货宝), combinável com Novo/Usado.
- * Anúncios que não declaram estado não passam num filtro de estado.
+ * Estado do produto: a etiqueta oficial do Xianyu (conditionKind) quando existe; senão,
+ * o que o vendedor escreveu no título (全新 / 未拆封 = novo; 二手 / 95新 / 九成新 = usado).
+ * Sem nada dito, conta como usado: no Xianyu quase tudo é em segunda mão.
+ */
+export function conditionOf(p: Product): "novo" | "usado" {
+  if (p.conditionKind === "novo" || p.conditionKind === "usado") return p.conditionKind;
+  const t = p.title || ""; // título original, em chinês
+  if (/全新|未拆|未开封|未使用|没拆|吊牌还在|带吊牌/.test(t) && !/非全新|不是全新|仅拆封/.test(t)) return "novo";
+  return "usado";
+}
+
+/**
+ * Filtros de estado: Novo/Usado (com os dois marcados aceita os dois) e "Com inspeção"
+ * (验货宝), que é um requisito extra combinável com Novo/Usado.
  */
 export function matchesConditions(p: Product, c: Conditions): boolean {
-  if (c.novo || c.usado) {
-    if (!p.conditionKind) return false;
-    if (p.conditionKind === "novo" && !c.novo) return false;
-    if (p.conditionKind === "usado" && !c.usado) return false;
+  if (c.novo !== c.usado) {
+    const k = conditionOf(p);
+    if (c.novo && k !== "novo") return false;
+    if (c.usado && k !== "usado") return false;
   }
   if (c.inspecao && !p.inspection) return false;
   return true;
+}
+
+/** Algum filtro ligado? */
+export function filtersActive(f: FilterState): boolean {
+  return !!(f.priceMin.trim() || f.priceMax.trim() || f.conditions.novo || f.conditions.usado || f.conditions.inspecao || f.lojas.melhores || f.lojas.confiavel);
 }

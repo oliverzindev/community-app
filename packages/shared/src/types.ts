@@ -167,4 +167,6 @@ export interface ProductDetailResponse {
   item?: ProductDetail;
   error?: string;
   code?: string;
+  /** a tradução ainda está a ser feita: pedir de novo com ?full=1 */
+  pending?: boolean;
 }

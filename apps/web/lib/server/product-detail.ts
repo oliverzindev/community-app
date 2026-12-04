@@ -5,6 +5,7 @@
  * (por instância) e a rota pede cache ao CDN.
  */
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { ProductDetail, ProductSpec } from "@community/shared";
 import { detailXianyuJoa } from "./justoneapi";
 import { textsToPt, titlesToPt } from "./translate";
@@ -220,4 +221,43 @@ export async function getXianyuDetail(id: string): Promise<ProductDetail> {
   cache.set(id, { at: Date.now(), item });
   if (cache.size > 500) cache.delete(cache.keys().next().value as string);
   return item;
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Detalhe partilhado (Vercel Data Cache): o anúncio em bruto fica 12 h, o traduzido 7 dias.
+ * Assim, um produto que alguém já abriu abre logo para toda a gente.
+ * ------------------------------------------------------------------------------------------ */
+const rawDetail = (id: string) =>
+  unstable_cache(async () => normalizeDetail(id, await detailXianyuJoa(id)), ["detalhe-raw-v1", id], { revalidate: 12 * 3600 })();
+
+function withSpecs(base: ProductDetail): ProductDetail {
+  const extra = base.specs.length < 2 ? extractSpecs(base.title, base.desc) : [];
+  const have = new Set(base.specs.map((s) => s.labelPt || s.label));
+  return extra.length ? { ...base, specs: [...base.specs, ...extra.filter((s) => !have.has(s.label))] } : base;
+}
+
+const translatedDetail = (id: string) =>
+  unstable_cache(
+    async () => {
+      const t = await translateDetail(await rawDetail(id));
+      if (t.desc && !t.descPt) throw new Error("tradução por fazer"); // não guarda meia tradução
+      return withSpecs(t);
+    },
+    ["detalhe-pt-v1", id],
+    { revalidate: 7 * 86400 }
+  )();
+
+const espera = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms));
+
+/**
+ * Detalhe rápido: se a tradução não chegar em `budgetMs`, devolve já o anúncio (com as especificações
+ * tiradas do título/descrição) e `pending: true`; o site pede a versão traduzida a seguir.
+ */
+export async function getXianyuDetailFast(id: string, budgetMs = 2500): Promise<{ item: ProductDetail; pending: boolean }> {
+  const full = translatedDetail(id).catch(() => getXianyuDetail(id));
+  if (budgetMs <= 0) return { item: await full, pending: false };
+  const raw = rawDetail(id);
+  const first = await Promise.race([full, espera(budgetMs)]);
+  if (first) return { item: first, pending: false };
+  return { item: withSpecs(await raw), pending: true };
 }

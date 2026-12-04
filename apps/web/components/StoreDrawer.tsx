@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { Product } from "@community/shared";
 import { ProductCard } from "./ProductCard";
+import { lockScroll } from "@/lib/scroll-lock";
 
 export interface StoreRequest {
   /** id numérico do vendedor (vem do detalhe do anúncio) */
@@ -17,48 +18,59 @@ export interface StoreRequest {
 }
 
 type State =
-  | { s: "loading" }
+  | { s: "loading"; slow?: boolean; url?: string }
   | { s: "ok"; items: Product[]; url: string }
-  | { s: "err"; error: string; url?: string };
+  | { s: "err"; error: string; url?: string; detail?: string };
 
 /** Loja do vendedor: todos os anúncios dele à venda no Xianyu (Pro). */
 export function StoreDrawer({ req, rate, onClose }: { req: StoreRequest; rate: number | null; onClose: () => void }) {
   const reduce = useReducedMotion();
   const [state, setState] = useState<State>({ s: "loading" });
+  const [tentativa, setTentativa] = useState(0);
   const [nick, setNick] = useState(req.nick);
   const [avatar, setAvatar] = useState(req.avatar);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const ac = new AbortController();
-    const qs = req.userId ? `user=${encodeURIComponent(req.userId)}` : `item=${encodeURIComponent(req.itemId || "")}`;
-    fetch(`/api/loja?${qs}`, { signal: ac.signal, cache: "no-store" })
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.seller?.nick) setNick((n) => n || j.seller.nick);
-        if (j.seller?.avatar) setAvatar((a) => a || j.seller.avatar);
-        if (j.ok) setState({ s: "ok", items: j.items || [], url: j.url });
-        else setState({ s: "err", error: j.error || "Não foi possível abrir a loja.", url: j.url });
-      })
-      .catch((e) => {
-        if ((e as Error).name !== "AbortError") setState({ s: "err", error: "Não foi possível abrir a loja." });
-      });
+    const inicio = Date.now();
+    const qs0 = req.userId ? `user=${encodeURIComponent(req.userId)}` : `item=${encodeURIComponent(req.itemId || "")}`;
+    // a 1.ª leitura de uma loja pode levar mais de 1 minuto: o servidor responde "PENDING" e continuamos
+    async function passo(qs: string): Promise<void> {
+      let j: any;
+      try {
+        const r = await fetch(`/api/loja?${qs}`, { signal: ac.signal, cache: "no-store" });
+        j = await r.json();
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setState({ s: "err", error: "Sem ligação ao servidor. Tenta de novo." });
+        return;
+      }
+      if (j.seller?.nick) setNick((n) => n || j.seller.nick);
+      if (j.seller?.avatar) setAvatar((a) => a || j.seller.avatar);
+      if (j.ok) return setState({ s: "ok", items: j.items || [], url: j.url });
+      if (j.code === "PENDING" && j.run && Date.now() - inicio < 4 * 60_000) {
+        setState({ s: "loading", slow: true, url: j.url });
+        return passo(`run=${encodeURIComponent(j.run)}`);
+      }
+      setState({ s: "err", error: j.error || "Não foi possível abrir a loja.", url: j.url, detail: j.detail });
+    }
+    setState({ s: "loading" });
+    passo(qs0);
     return () => ac.abort();
-  }, [req.userId, req.itemId]);
+  }, [req.userId, req.itemId, tentativa]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     panel.current?.focus();
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      unlock();
     };
   }, [onClose]);
 
-  const url = state.s === "ok" ? state.url : state.s === "err" ? state.url : undefined;
+  const url = state.url;
 
   return (
     <motion.div
@@ -130,7 +142,11 @@ export function StoreDrawer({ req, rate, onClose }: { req: StoreRequest; rate: n
 
           {state.s === "loading" && (
             <>
-              <p className="mb-3 text-sm text-muted">A ler a loja do vendedor no Xianyu. Pode demorar até um minuto.</p>
+              <p className="mb-3 text-sm text-muted">
+                {state.slow
+                  ? "Ainda a ler a loja no Xianyu. Na primeira vez pode demorar um pouco mais; depois fica guardada e abre logo."
+                  : "A ler a loja do vendedor no Xianyu. Pode demorar até um minuto."}
+              </p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-hidden>
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div key={i} className="card overflow-hidden">
@@ -145,6 +161,10 @@ export function StoreDrawer({ req, rate, onClose }: { req: StoreRequest; rate: n
           {state.s === "err" && (
             <div className="card p-6 text-center">
               <p className="text-ink">{state.error}</p>
+              <button type="button" onClick={() => setTentativa((n) => n + 1)} className="btn btn-ghost mt-4 px-4 py-2.5">
+                Tentar de novo
+              </button>
+              {state.detail && <p className="mt-3 text-[11px] text-faint">Detalhe: {state.detail}</p>}
               {state.url && <p className="mt-1 text-sm text-muted">Podes ver a loja diretamente no Xianyu.</p>}
               {state.url && (
                 <a href={state.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-4 inline-flex px-4 py-2.5">

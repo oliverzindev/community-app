@@ -15,7 +15,7 @@ const NAV = [
   { href: "/historico", label: "Histórico", icon: IconHistory },
   { href: "/planos", label: "Planos", icon: IconPlans },
   { href: "/guias", label: "Guias", icon: IconBook },
-  { href: "/suporte", label: "Suporte", icon: IconBook }
+  { href: "/suporte", label: "FAQ", icon: IconBook }
 ];
 
 function isActive(path: string, href: string) {

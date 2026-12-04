@@ -8,7 +8,7 @@ import { pushHistory } from "@/lib/history";
 import { compressImage, identifyPhoto } from "@/lib/photo";
 import { ProductCard } from "./ProductCard";
 import { MarketplaceTabs } from "./MarketplaceTabs";
-import { Filters, emptyFilters, matchesConditions, type FilterState } from "./Filters";
+import { Filters, emptyFilters, filtersActive, matchesConditions, type FilterState } from "./Filters";
 import { ForYouFeed } from "./ForYouFeed";
 import { BestShops, isGoodShop } from "./BestShops";
 import { QuotaNote, isPro, useAccount } from "./Account";
@@ -195,6 +195,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     return () => io.disconnect();
   }, [more, bloqueado, falhou, loadingMore, filling, loading, raw]);
 
+
   // Pro: pede a página seguinte em segundo plano, para a troca de página ser instantânea
   const prefetch = useRef<{ key: string; promise: ReturnType<typeof fetchBlock> } | null>(null);
   useEffect(() => {
@@ -268,8 +269,25 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     [applied, rate, pro]
   );
 
+  // os filtros aplicam-se sozinhos: caixas na hora, preço depois de parar de escrever
+  useEffect(() => {
+    const t = setTimeout(() => setApplied(filters), 350);
+    return () => clearTimeout(t);
+  }, [filters]);
+
   // aplica filtros client-side sobre os resultados reais
   const items = useMemo(() => (raw ? raw.filter((p) => passes(p) && (!shop || !pro || p.sellerName === shop)) : null), [raw, passes, shop, pro]);
+
+  // com filtros que deixam poucos produtos, vai buscar mais blocos sozinho (até 4) em vez de mostrar 0 ou 1
+  const autoMais = useRef({ key: "", n: 0 });
+  useEffect(() => {
+    const key = `${JSON.stringify(applied)}|${lastSearch.current.q}|${shop}`;
+    if (autoMais.current.key !== key) autoMais.current = { key, n: 0 };
+    if (!(filtersActive(applied) || shop) || !items || items.length >= 12) return;
+    if (!more || bloqueado || falhou || loadingMore || loading || filling || autoMais.current.n >= 4) return;
+    autoMais.current.n++;
+    loadNext();
+  }, [items, applied, shop, more, bloqueado, falhou, loadingMore, loading, filling, loadNext]);
 
   // Na página /pesquisa desce já; noutras páginas (ex.: início) a pesquisa abre /pesquisa,
   // por isso deixa o pedido guardado para a nova página descer (e repor a foto).
@@ -455,7 +473,10 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       <div className="mt-5 flex flex-col gap-5 lg:flex-row">
         {/* Filtros */}
         <div className="lg:w-60 lg:shrink-0">
-          <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => setApplied(filters)} shopsLocked={!!user && !pro} onLocked={() => gate("pro-shops")} />
+          <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => {
+            setFilters(emptyFilters());
+            setApplied(emptyFilters());
+          }} shopsLocked={!!user && !pro} onLocked={() => gate("pro-shops")} />
           <div className="mt-4 hidden space-y-4 xl:block">
             <SidePanel />
           </div>

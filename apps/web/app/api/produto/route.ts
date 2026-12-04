@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import type { ProductDetailResponse } from "@community/shared";
 import { joaConfigured } from "@/lib/server/justoneapi";
-import { getXianyuDetail } from "@/lib/server/product-detail";
+import { getXianyuDetailFast } from "@/lib/server/product-detail";
 import { currentUser } from "@/lib/server/account";
 
 export const runtime = "nodejs";
@@ -29,9 +29,9 @@ export async function GET(req: Request) {
   if (!user) return json({ ok: false, code: "AUTH_REQUIRED", error: "Entra na tua conta para ver os detalhes." }, 401);
 
   try {
-    const item = await getXianyuDetail(id);
-    // só no browser de quem pediu (exige conta); no servidor há cache de 30 min por anúncio
-    return json({ ok: true, item }, 200, "private, max-age=600");
+    // ?full=1 = espera pela tradução; sem isso devolve já o que houver e diz se falta traduzir
+    const { item, pending } = await getXianyuDetailFast(id, sp.get("full") === "1" ? 0 : 2500);
+    return json({ ok: true, item, pending } as ProductDetailResponse, 200, pending ? "no-store" : "private, max-age=600");
   } catch (e: any) {
     const code = e?.code || "UNKNOWN";
     const status = code === "TIMEOUT" ? 504 : code === "QUOTA" ? 402 : 502;

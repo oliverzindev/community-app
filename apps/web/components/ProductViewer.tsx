@@ -1,4 +1,5 @@
 "use client";
+import { lockScroll } from "@/lib/scroll-lock";
 /*
  * Janela de detalhe do produto (especificações, fotos, descrição, vendedor),
  * aberta dentro do site ao clicar num cartão. Os dados vêm de /api/produto,
@@ -377,9 +378,18 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
     }
     const ac = new AbortController();
     setState({ status: "loading" });
-    fetch(`/api/produto?id=${encodeURIComponent(product.id)}&m=${product.marketplace}`, { signal: ac.signal })
+    const base = `/api/produto?id=${encodeURIComponent(product.id)}&m=${product.marketplace}`;
+    fetch(base, { signal: ac.signal })
       .then((r) => r.json() as Promise<ProductDetailResponse>)
-      .then((d) => setState(d.ok && d.item ? { status: "ok", item: d.item } : { status: "error", error: d.error || "Não foi possível carregar o detalhe." }))
+      .then((d) => {
+        setState(d.ok && d.item ? { status: "ok", item: d.item } : { status: "error", error: d.error || "Não foi possível carregar o detalhe." });
+        // o anúncio já está à vista; a tradução chega a seguir e substitui o texto em chinês
+        if (d.ok && d.pending)
+          fetch(`${base}&full=1`, { signal: ac.signal })
+            .then((r) => r.json() as Promise<ProductDetailResponse>)
+            .then((f) => f.ok && f.item && setState({ status: "ok", item: f.item }))
+            .catch(() => {});
+      })
       .catch((e) => e.name !== "AbortError" && setState({ status: "error", error: "Sem ligação. Verifica a internet e tenta de novo." }));
     return () => ac.abort();
   }, [product.id, product.marketplace, supported, attempt]);
@@ -390,11 +400,10 @@ function ProductModal({ product, rate, onClose }: { product: Product; rate: numb
   // bloqueia o scroll da página e devolve o foco ao fechar
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     dialogRef.current?.focus();
     return () => {
-      document.body.style.overflow = overflow;
+      unlock();
       prev?.focus?.();
     };
   }, []);

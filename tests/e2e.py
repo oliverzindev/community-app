@@ -43,6 +43,7 @@ SENT_SORTS = []
 FEED_TERMS = []
 FEED_DIA = []
 SENT_PAGES = []
+LOJA_CALLS = []
 QUOTA = {"plan": "pro", "plan_name": "Pro", "limit": 10, "used": 3, "remaining": 7, "resets_at": "2026-12-03T00:00:00Z", "period": "day", "is_admin": False}
 QUOTA_FREE = {"plan": "free", "plan_name": "Grátis", "limit": 6, "used": 2, "remaining": 4, "resets_at": "2026-12-07T00:00:00Z", "period": "week", "is_admin": False}
 AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consistente, mas o vendedor tem poucas vendas.", "estado": "Usado, bom estado", "alertas": ["Vendedor com poucas vendas"], "positivos": ["Inclui caixa original"], "pesoG": 600, "tipo": "eletronica"},
@@ -50,7 +51,7 @@ AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consis
                "bloqueadas": [{"name": "HIPO-SFF-DHL-PT-1", "carrier": "DHL", "motivo": "Não aceita este tipo de produto"}], "lines": [
                {"name": "PT AIR DHL-HIPO-EUCR1T", "carrier": "DHL", "via": "Avião + terra", "days": "10–16 dias úteis", "shipEur": 18.5, "originalEur": 21.2, "impostos": "incluidos", "impostosLabel": "Impostos pré-pagos", "impostosChegadaEur": 0, "totalEur": 118.5, "cobradoG": 600, "volumetricoG": 400},
                {"name": "PT LND DPD-XB1", "carrier": "DPD", "via": "Terra", "days": "25–30 dias úteis", "shipEur": 40.1, "originalEur": 53.0, "impostos": "incluidos", "impostosLabel": "Isento de impostos", "impostosChegadaEur": 0, "totalEur": 140.1, "cobradoG": 3000, "volumetricoG": 400}]}}
-def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None, billing=False, sub=None, sub_calls=None):
+def install_mocks(ctx, loja_lenta=False, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None, billing=False, sub=None, sub_calls=None):
     ctx.route("https://img.test/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
     if not MOCK:
         return
@@ -119,6 +120,7 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
         from urllib.parse import urlparse, parse_qs
         pid = parse_qs(urlparse(route.request.url).query).get("id", ["0"])[0]
         body = json.loads(json.dumps(FIX)); body["item"]["id"] = pid
+        (body["item"].get("seller") or body["item"].setdefault("seller", {"nick": "Loja Alfa"}))["userId"] = "120188"
         route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     ctx.route("**/api/produto?*", produto)
     def feed(route):
@@ -147,6 +149,9 @@ def install_mocks(ctx, logged=True, limit_reached=False, recent=None, providers=
             return route.fulfill(status=403, content_type="application/json", body=json.dumps({"ok": False, "code": "PRO_REQUIRED"}))
         items = mock_items(1)
         for it in items: it["id"] = "77" + it["id"]; it["titlePt"] = "Da loja · " + it["titlePt"]
+        LOJA_CALLS.append(route.request.url)
+        if loja_lenta and "run=" not in route.request.url:
+            return route.fulfill(status=202, content_type="application/json", body=json.dumps({"ok": False, "code": "PENDING", "run": "tok123", "userId": "120188", "url": "https://www.goofish.com/personal?userId=120188", "seller": {"nick": "Loja Alfa"}}))
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "userId": "120188", "url": "https://www.goofish.com/personal?userId=120188", "seller": {"nick": "Loja Alfa"}, "items": items}))
     ctx.route("**/api/loja?*", loja)
 
@@ -210,7 +215,9 @@ with sync_playwright() as pw:
         page.goto(BASE + "/", wait_until="networkidle")
         page.fill('input[aria-label="Pesquisar produto"]', "iphone")
         page.click('form[role="search"] button[type="submit"]')
-        page.wait_for_selector("article.product-card", timeout=60000)
+        # espera pelos resultados (no início também há cartões do feed)
+        page.wait_for_url("**/pesquisa?q=*", timeout=60000)
+        page.wait_for_selector("text=Resultados para", timeout=60000)
         page.wait_for_timeout(800)
         n1 = page.locator("article.product-card").count()
         check(f"[{vp}] pesquisa devolve produtos", n1 >= 1, f"{n1} cartões")
@@ -281,7 +288,7 @@ with sync_playwright() as pw:
     for key, badge in [("Novo", "Novo"), ("Com inspeção", "Com inspeção")]:
         import re as _re2
         cb = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re2.compile(f"^{key}$"))).locator("input[type=checkbox]")
-        cb.check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1300)
+        cb.check(); page.wait_for_timeout(1300)
         cards = page.locator("article.product-card").all_inner_texts()
         # com scroll infinito a lista volta a encher com mais produtos que passam o filtro, por isso conta só se TODOS têm o selo
         ok_f = all(badge in c for c in cards)
@@ -290,10 +297,10 @@ with sync_playwright() as pw:
         elif MOCK:
             ok_f = ok_f and len(cards) > 0
         check(f"[filtro] '{key}' só mostra anúncios marcados", ok_f, f"{len(cards)}/{n_all}")
-        cb.uncheck(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(400)
+        cb.uncheck(); page.wait_for_timeout(400)
     import re as _re3
     cb_u = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re3.compile("^Usado$"))).locator("input[type=checkbox]"); cb_u.check()
-    page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1300)
+    page.wait_for_timeout(1300)
     cards = page.locator("article.product-card").all_inner_texts()
     check("[filtro] 'Usado' exclui os novos", len(cards) > 0 and not any("\nNovo\n" in "\n" + c + "\n" for c in cards), f"{len(cards)} cartões")
     ctx.close()
@@ -606,13 +613,52 @@ with sync_playwright() as pw:
             cb = page.locator("aside label").filter(has=page.locator("span > span", has_text=_re3.compile(f"^{nome}$"))).locator("input[type=checkbox]")
             return cb
         n_all = page.locator("article.product-card").count()
-        filtro_loja("Melhores lojas").check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1500)
+        filtro_loja("Melhores lojas").check(); page.wait_for_timeout(1500)
         t1 = page.locator("article.product-card").all_inner_texts()
         check("[filtro lojas] 'Melhores lojas' tira a loja sem historial", len(t1) > 0 and not any("Loja Gama" in t for t in t1), f"{len(t1)} cartões")
-        filtro_loja("Melhores lojas").uncheck(); filtro_loja("Vendedor confiável").check(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(1500)
+        filtro_loja("Melhores lojas").uncheck(); filtro_loja("Vendedor confiável").check(); page.wait_for_timeout(1500)
         t2 = page.locator("article.product-card").all_inner_texts()
         check("[filtro lojas] 'Vendedor confiável' só mostra vendedores confiáveis", len(t2) > 0 and all("Loja Alfa" in t for t in t2), f"{len(t2)} cartões")
-        filtro_loja("Vendedor confiável").uncheck(); page.locator('aside button:has-text("Aplicar filtros")').click(); page.wait_for_timeout(800)
+        filtro_loja("Vendedor confiável").uncheck(); page.wait_for_timeout(800)
+        ctx.close()
+
+    # Bugs reportados: filtros na hora + mais produtos sozinhos, loja lenta, scroll depois da loja, menu
+    if MOCK:
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, loja_lenta=True); page = ctx.new_page()
+        page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000); page.wait_for_timeout(800)
+        check("[filtros] sem botão 'Aplicar filtros' (aplicam-se sozinhos)", page.locator('aside button:has-text("Aplicar filtros")').count() == 0)
+        n0 = len(SENT_PAGES)
+        import re as _re5
+        for nome in ("Novo", "Com inspeção"):
+            page.locator("aside label").filter(has=page.locator("span > span", has_text=_re5.compile(f"^{nome}$"))).locator("input[type=checkbox]").check()
+        page.wait_for_timeout(3500)
+        cards = page.locator("article.product-card").all_inner_texts()
+        check("[filtros] 'Novo' + 'Com inspeção' aplicam-se na hora e vão buscar mais produtos quando ficam poucos", len(cards) >= 12 and all("Novo" in c and "Com inspeção" in c for c in cards) and len(SENT_PAGES) > n0, f"{len(cards)} cartões, {len(SENT_PAGES) - n0} blocos extra")
+        check("[filtros] aparece 'Limpar filtros'", page.locator('aside button:has-text("Limpar filtros")').count() == 1)
+        page.locator('aside button:has-text("Limpar filtros")').click(); page.wait_for_timeout(800)
+        check("[filtros] 'Limpar filtros' mostra tudo outra vez", page.locator("article.product-card").count() > len(cards))
+        # loja que demora: o site continua a perguntar até chegar
+        page.evaluate("window.scrollTo(0, 0)")
+        LOJA_CALLS.clear()
+        page.locator('section[aria-labelledby="melhores-lojas"] li button').first.click(); page.wait_for_timeout(2500)
+        dlg = page.locator('[role=dialog][aria-labelledby=loja-titulo]')
+        check("[loja] leitura demorada: continua e mostra os produtos", dlg.count() == 1 and "Da loja" in dlg.inner_text() and any("run=" in u for u in LOJA_CALLS), str(LOJA_CALLS))
+        page.keyboard.press("Escape"); page.wait_for_timeout(600)
+        check("[loja] depois de fechar a loja o scroll da página volta", page.evaluate("document.body.style.overflow") == "")
+        y0 = page.evaluate("window.scrollY"); page.mouse.wheel(0, 900); page.wait_for_timeout(500)
+        check("[loja] a página rola depois de fechar a loja", page.evaluate("window.scrollY") > y0)
+        # produto → ver loja → fechar: era aqui que o site ficava preso
+        page.locator("article.product-card").first.locator("button").first.click(); page.wait_for_timeout(1500)
+        ver = page.get_by_role("button", name="Ver loja do vendedor")
+        if ver.count():
+            ver.first.click(); page.wait_for_timeout(2500)
+            page.keyboard.press("Escape"); page.wait_for_timeout(700)
+            check("[loja] produto → loja → fechar não deixa a página presa", page.evaluate("document.body.style.overflow") == "" and page.locator('[role=dialog]').count() == 0)
+        else:
+            check("[loja] botão 'Ver loja do vendedor' no produto", False, "sem botão")
+        nav = page.locator("header nav").inner_text()
+        check("[menu] 'FAQ' em vez de 'Suporte'", "FAQ" in nav and "Suporte" not in nav, nav[:120])
+        check("[rodapé] sem 'Novidades'", page.locator("footer").get_by_text("Novidades", exact=True).count() == 0)
         ctx.close()
 
     # Feed "Para ti" na página inicial (antes de pesquisar)

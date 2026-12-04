@@ -3,13 +3,13 @@ import { BRAND } from "@community/shared";
 import { IconDiscord } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 
-export const metadata: Metadata = { title: "Suporte" };
+export const metadata: Metadata = { title: "Perguntas frequentes" };
 
 export default function SuportePage() {
   return (
     <div className="container-app max-w-3xl py-12">
       <PageHeader
-        title="Suporte"
+        title="Perguntas frequentes"
         description="Precisas de ajuda? O caminho mais rápido é o Discord da comunidade."
         actions={<a href={BRAND.links.discord} target="_blank" rel="noopener noreferrer" className="btn btn-primary"><IconDiscord size={16} /> Pedir ajuda no Discord</a>}
       />
