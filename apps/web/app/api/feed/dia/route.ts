@@ -30,12 +30,28 @@ async function montar(day: string): Promise<Dia> {
   return { ok: true, day, terms, items };
 }
 
+/** true quando quase todos os títulos vieram traduzidos (só então o feed fica guardado o dia todo) */
+const traduzido = (d: Dia) => d.items.filter((i) => i.titlePt && i.titlePt !== i.title).length >= d.items.length * 0.9;
+
 export async function GET() {
   const day = lisbonDay();
   try {
-    const dia = await unstable_cache(() => montar(day), ["feed-dia-v1", day], { revalidate: 86400 })();
+    const dia = await unstable_cache(
+      async () => {
+        const d = await montar(day);
+        if (!traduzido(d)) throw new Error("títulos por traduzir"); // não guarda o feed em chinês
+        return d;
+      },
+      ["feed-dia-v2", day],
+      { revalidate: 86400 }
+    )();
     return NextResponse.json(dia, { headers: { "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" } });
   } catch {
+    // tradução em baixo: mostra o feed na mesma (as páginas já pagas vêm da cache), mas só por pouco tempo
+    try {
+      const d = await montar(day);
+      return NextResponse.json(d, { headers: { "cache-control": "public, max-age=60, s-maxage=120" } });
+    } catch {}
     return NextResponse.json({ ok: false, day, terms: [], items: [] }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }

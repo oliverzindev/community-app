@@ -25,7 +25,8 @@ async function deepl(texts: string[], dir: "pt-zh" | "zh-pt", key: string): Prom
 async function myMemoryOne(text: string, dir: "pt-zh" | "zh-pt"): Promise<string | null> {
   const [source, target] = dir === "pt-zh" ? ["pt-PT", "zh-CN"] : ["zh-CN", "pt-PT"];
   const params = new URLSearchParams({ q: text.slice(0, 450), langpair: `${source}|${target}` });
-  if (process.env.MYMEMORY_EMAIL) params.set("de", process.env.MYMEMORY_EMAIL);
+  // com email o limite diário é por email (50 000 caracteres) e não pelo IP partilhado da Vercel
+  params.set("de", process.env.MYMEMORY_EMAIL || "communityreppt@gmail.com");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {

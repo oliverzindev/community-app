@@ -21,6 +21,7 @@ export async function GET(req: Request) {
   // runSearchBlock guarda cada página na cache de dados (6 h): mesmo com o URL alterado
   // (?x=1 salta a cache da CDN), o mesmo termo não volta a ser pago
   const { status, body } = await runSearchBlock(q, "xianyu", "relevance", page, 1, undefined, 8000);
-  const cache = body.ok && body.items?.length ? "public, max-age=600, s-maxage=21600, stale-while-revalidate=86400" : "no-store";
+  // títulos por traduzir: não guarda na CDN (senão ficavam horas em chinês)
+  const cache = body.ok && body.items?.length && !body.pendingTitles ? "public, max-age=600, s-maxage=21600, stale-while-revalidate=86400" : body.ok ? "public, max-age=30, s-maxage=60" : "no-store";
   return NextResponse.json(body, { status, headers: { "cache-control": cache } });
 }
