@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { caminhoSeguro } from "@/lib/caminho";
+export { caminhoSeguro };
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "@/lib/supabase/config";
 
 export const SOCIAL = [
@@ -100,11 +102,6 @@ export const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
 // endereços com /auth/google registado como URI de redirecionamento no Google
 const ORIGENS_GOOGLE = ["https://www.communityrep.pt", "https://community-app-gules-beta.vercel.app", "http://localhost:3100"];
 export const GOOGLE_CHAVE = "cr_google_login";
-
-export const caminhoSeguro = (n: string | null | undefined) => {
-  const v = n || "/";
-  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
-};
 
 export const googleDireto = () => Boolean(GOOGLE_CLIENT_ID) && typeof window !== "undefined" && ORIGENS_GOOGLE.includes(window.location.origin);
 

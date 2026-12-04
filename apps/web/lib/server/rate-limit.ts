@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSb, type SupabaseClient } from "@supabase/supabase-js";
+import { SUPABASE_URL } from "@/lib/supabase/config";
 import { missingFunction } from "@/lib/server/account";
 
 /**
@@ -21,6 +22,17 @@ export const LIMITES = {
 } as const;
 export type Balde = keyof typeof LIMITES;
 
+/**
+ * A contagem é feita só pelo servidor, com a chave service_role (função rate_hit_srv).
+ * O browser não consegue chamar a função: assim ninguém enche a tabela nem gasta o limite de outra pessoa.
+ */
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+let srv: SupabaseClient | null = null;
+function servico(): SupabaseClient | null {
+  if (!SERVICE || !SUPABASE_URL) return null;
+  return (srv ??= createSb(SUPABASE_URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } }));
+}
+
 const memoria = new Map<string, number[]>();
 function naMemoria(chave: string, max: number, s: number): boolean {
   const agora = Date.now();
@@ -34,13 +46,14 @@ function naMemoria(chave: string, max: number, s: number): boolean {
 
 /** IP do pedido, guardado só como hash (não fica o IP em claro). */
 export function ipHash(req: Request): string {
-  const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || req.headers.get("x-real-ip") || "desconhecido";
+  // x-real-ip é posto pela Vercel com o IP verdadeiro (quem pede não o consegue trocar)
+  const ip = req.headers.get("x-real-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "desconhecido";
   return createHash("sha256").update("community-rep|" + ip).digest("hex").slice(0, 32);
 }
 
 /** true = pode continuar; false = passou o limite. */
 export async function dentroDoLimite(
-  supabase: SupabaseClient | null,
+  _supabase: SupabaseClient | null,
   balde: Balde,
   quem: { uid?: string | null; ip?: string }
 ): Promise<boolean> {
@@ -48,8 +61,9 @@ export async function dentroDoLimite(
   for (const [i, { max, s }] of LIMITES[balde].entries()) {
     const nome = `${balde}:${i === 0 ? "h" : "d"}`;
     let ok: boolean | null = null;
-    if (supabase) {
-      const { data, error } = await supabase.rpc("rate_hit", { p_bucket: nome, p_max: max, p_window_s: s, p_ip: quem.uid ? null : quem.ip ?? null });
+    const sb = servico();
+    if (sb) {
+      const { data, error } = await sb.rpc("rate_hit_srv", { p_key: id, p_bucket: nome, p_max: max, p_window_s: s });
       if (!error) ok = data === true;
       else if (!missingFunction(error)) console.error("[rate]", error.message);
     }

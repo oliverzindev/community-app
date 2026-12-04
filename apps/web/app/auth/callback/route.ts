@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { caminhoSeguro } from "@/lib/caminho";
 
 /**
  * Destino do link de confirmação do email (e de recuperação de senha).
@@ -9,8 +10,7 @@ import { createClient } from "@/lib/supabase/server";
  */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const nextRaw = url.searchParams.get("next") || "/";
-  const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/";
+  const next = caminhoSeguro(url.searchParams.get("next"));
   const supabase = createClient();
   let ok = false;
   if (supabase) {

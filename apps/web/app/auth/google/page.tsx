@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { GOOGLE_CHAVE, caminhoSeguro } from "@/components/SocialLogin";
+import { GOOGLE_CHAVE } from "@/components/SocialLogin";
+import { caminhoSeguro } from "@/lib/caminho";
 
 /**
  * Regresso do Google (response_type=id_token). O token vem no "#" do endereço,
