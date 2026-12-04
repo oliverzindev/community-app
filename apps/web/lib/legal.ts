@@ -1,7 +1,7 @@
 /**
  * Dados de quem vende o plano Pro (o titular da conta Stripe).
- * PREENCHER antes de ligar os pagamentos. Enquanto faltar algum, a "Informação legal" fica escondida
- * (só aparece o email) e o botão de assinar fica desligado.
+ * Preencher quando houver dados. Enquanto faltar algum, a "Informação legal" fica escondida (só aparece o email).
+ * Os pagamentos já NÃO dependem disto (decisão dos donos, 4 dez 2026): ligam só com as chaves da Stripe.
  */
 export const TITULAR = {
   nome: "Community Rep", // nome comercial; juntar o nome do titular quando chegar (ex.: "Community Rep, de Fulano")

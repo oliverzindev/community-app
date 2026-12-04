@@ -2,7 +2,6 @@ import "server-only";
 import Stripe from "stripe";
 import { createClient as createSb } from "@supabase/supabase-js";
 import { SUPABASE_URL } from "@/lib/supabase/config";
-import { LEGAL_COMPLETO } from "@/lib/legal";
 
 /**
  * Pagamentos do Pro pela Stripe. Tudo desligado até haver, no Vercel:
@@ -13,7 +12,8 @@ const KEY = process.env.STRIPE_SECRET_KEY || "";
 export const PRICE_PRO = process.env.STRIPE_PRICE_PRO || "";
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
-export const billingReady = () => Boolean(KEY && PRICE_PRO && SERVICE && process.env.STRIPE_WEBHOOK_SECRET && LEGAL_COMPLETO);
+// Decisão dos donos (4 dez 2026): os pagamentos ligam só com as chaves, sem exigir NIF/morada em lib/legal.ts.
+export const billingReady = () => Boolean(KEY && PRICE_PRO && SERVICE && process.env.STRIPE_WEBHOOK_SECRET);
 
 let _stripe: Stripe | null = null;
 export function stripe(): Stripe {

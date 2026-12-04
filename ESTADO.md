@@ -152,7 +152,7 @@ Atenção: títulos estão em maiúsculas por CSS — comparar em minúsculas.
 
 ## Pagamentos (Stripe) — código pronto, desligado (3 dez 2026)
 - Titular: o sócio (já tem conta Stripe e CAE certo). Dados dele em `apps/web/lib/legal.ts` (TITULAR) — enquanto vazio, Termos mostram "(a preencher)" e não há botão de assinar.
-- Ligar: correr a migração `20261203b_stripe_subscricao.sql`; no Vercel (colados pelo Oliver/sócio): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `SUPABASE_SERVICE_ROLE_KEY`; webhook Stripe → `/api/stripe/webhook` (eventos checkout.session.completed e customer.subscription.*).
+- Ligar (já não exige NIF/morada em `lib/legal.ts`, decisão dos donos a 4 dez 2026): correr a migração `20261203b_stripe_subscricao.sql`; no Vercel (colados pelo Oliver/sócio): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PRO`, `SUPABASE_SERVICE_ROLE_KEY`; webhook Stripe → `/api/stripe/webhook` (eventos checkout.session.completed e customer.subscription.*).
 - Na Stripe: Settings → Billing → "Send emails about upcoming renewals" ligado e "Upcoming renewal events" = 3 dias; portal do cliente ligado; URL dos Termos nas definições públicas (o Checkout exige aceitar os Termos).
 - Regras: renovação automática mensal; aviso 3 dias antes (email Stripe + faixa no site); cancelar em /planos (mantém Pro até ao fim do mês pago, pode retomar); 14 dias de desistência com reembolso total só na 1.ª subscrição (manual, pelo painel da Stripe). MB WAY não serve para subscrições.
 
