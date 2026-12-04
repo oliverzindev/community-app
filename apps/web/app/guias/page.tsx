@@ -13,8 +13,8 @@ const guides = [
   { icon: <IconDiscord size={18} />, t: "Ajuda da comunidade", d: "Dúvidas, QC e novidades no Discord da comunidade.", href: BRAND.links.discord }
 ];
 
-// a lista de vídeos é lida do YouTube uma vez por dia
-export const revalidate = 86400;
+// a lista de vídeos é lida do YouTube de 30 em 30 min
+export const revalidate = 1800;
 
 export default async function GuiasPage() {
   const videos = await videosDoCanal();

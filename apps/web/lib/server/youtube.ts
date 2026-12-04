@@ -2,7 +2,7 @@ import "server-only";
 
 /**
  * Vídeos do canal do sócio (YouTube @poncidonioo), lidos da lista pública do canal (RSS).
- * Sem chave nem custo; o Next guarda a resposta 1 dia, por isso vídeos novos aparecem sozinhos.
+ * Sem chave nem custo; o Next guarda a resposta 30 min, por isso vídeos novos aparecem sozinhos.
  */
 export const CANAL = {
   nome: "poncidonioo",
@@ -30,14 +30,14 @@ const desfaz = (s: string) =>
 export async function videosDoCanal(): Promise<YtVideo[]> {
   let lidos: YtVideo[] = [];
   try {
-    const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${CANAL.id}`, { next: { revalidate: 86400 }, signal: AbortSignal.timeout(6000) });
+    const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${CANAL.id}`, { next: { revalidate: 1800 }, signal: AbortSignal.timeout(6000) });
     const xml = await r.text();
     lidos = [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)]
       .map(([, e]) => ({
         id: e.match(/<yt:videoId>([\w-]{11})</)?.[1] || "",
         title: desfaz(e.match(/<title>([\s\S]*?)<\/title>/)?.[1] || ""),
         views: Number(e.match(/views="(\d+)"/)?.[1] || 0),
-        published: (e.match(/<published>(\d{4}-\d{2}-\d{2})/)?.[1] || ""),
+        published: e.match(/<published>([^<]+)</)?.[1] || "",
         short: /\/shorts\//.test(e.match(/rel="alternate" href="([^"]+)"/)?.[1] || "")
       }))
       .filter((v) => v.id && v.title);

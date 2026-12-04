@@ -51,7 +51,7 @@ AI_MOCK = {"ok": True, "analysis": {"risco": "medio", "resumo": "Anúncio consis
                "bloqueadas": [{"name": "HIPO-SFF-DHL-PT-1", "carrier": "DHL", "motivo": "Não aceita este tipo de produto"}], "lines": [
                {"name": "PT AIR DHL-HIPO-EUCR1T", "carrier": "DHL", "via": "Avião + terra", "days": "10–16 dias úteis", "shipEur": 18.5, "originalEur": 21.2, "impostos": "incluidos", "impostosLabel": "Impostos pré-pagos", "impostosChegadaEur": 0, "totalEur": 118.5, "cobradoG": 600, "volumetricoG": 400},
                {"name": "PT LND DPD-XB1", "carrier": "DPD", "via": "Terra", "days": "25–30 dias úteis", "shipEur": 40.1, "originalEur": 53.0, "impostos": "incluidos", "impostosLabel": "Isento de impostos", "impostosChegadaEur": 0, "totalEur": 140.1, "cobradoG": 3000, "volumetricoG": 400}]}}
-def install_mocks(ctx, loja_lenta=False, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None, billing=False, sub=None, sub_calls=None):
+def install_mocks(ctx, videos_novos=False, loja_lenta=False, logged=True, limit_reached=False, recent=None, providers=None, plan="pro", uid="u-test", favs_table=True, fav_store=None, billing=False, sub=None, sub_calls=None):
     ctx.route("https://img.test/**", lambda r: r.fulfill(status=200, content_type="image/png", body=PNG))
     if not MOCK:
         return
@@ -144,6 +144,12 @@ def install_mocks(ctx, loja_lenta=False, logged=True, limit_reached=False, recen
                 items.append(it)
         route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True, "day": "2026-12-04", "terms": terms, "items": items}))
     ctx.route("**/api/feed/dia", feed_dia)
+    import datetime as _dtv
+    _agora = _dtv.datetime.utcnow()
+    _vids = [{"id": "00kbzuX3CmU", "title": "Como importar da China (antigo)", "published": "2026-08-11T10:00:00+00:00", "short": False}]
+    if videos_novos:
+        _vids = [{"id": "NOVOshort01", "title": "Short acabado de sair", "published": (_agora - _dtv.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%S+00:00"), "short": True}] + _vids
+    ctx.route("**/api/videos", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps({"canal": "https://www.youtube.com/@poncidonioo", "videos": _vids})))
     def loja(route):
         if plan != "pro":
             return route.fulfill(status=403, content_type="application/json", body=json.dumps({"ok": False, "code": "PRO_REQUIRED"}))
@@ -449,6 +455,25 @@ with sync_playwright() as pw:
         page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=lento&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
         check("[rapidez] títulos em falta são pedidos depois e aparecem em português", bool(tit) and page.get_by_text(re.compile("Título traduzido")).count() >= 1, str(tit))
         ctx.close()
+
+    # Notificações de vídeos novos do canal
+    if MOCK:
+        for vp, (w, h) in [("mobile", (390, 844)), ("desktop", (1280, 900))]:
+            ctx = browser.new_context(viewport={"width": w, "height": h}, is_mobile=(vp == "mobile"), has_touch=(vp == "mobile")); install_mocks(ctx, videos_novos=True)
+            page = ctx.new_page(); page.goto(BASE + "/", wait_until="networkidle"); page.wait_for_timeout(1200)
+            bell = page.locator('button[aria-label^="Notificações"]')
+            check(f"[notif {vp}] sino mostra 1 novidade", bell.count() == 1 and "1 nova" in (bell.get_attribute("aria-label") or ""), bell.get_attribute("aria-label") if bell.count() else "sem sino")
+            check(f"[notif {vp}] aviso no ecrã do Short novo", page.get_by_text(re.compile("Short novo no canal")).count() >= 1)
+            ov = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            check(f"[notif {vp}] barra do topo sem scroll horizontal", ov <= 1, f"{ov}px")
+            bell.click(); page.wait_for_timeout(500)
+            dlg = page.locator('[role=dialog][aria-label="Notificações"]')
+            check(f"[notif {vp}] lista abre com o vídeo novo", dlg.count() == 1 and "Short acabado de sair" in dlg.inner_text())
+            page.screenshot(path=f"{OUT}/notif_{vp}.png")
+            page.keyboard.press("Escape"); page.reload(wait_until="networkidle"); page.wait_for_timeout(1200)
+            b2 = page.locator('button[aria-label^="Notificações"]')
+            check(f"[notif {vp}] depois de ver, deixa de contar e não repete o aviso", b2.count() == 1 and b2.get_attribute("aria-label") == "Notificações" and page.get_by_text(re.compile("Short novo no canal")).count() == 0)
+            ctx.close()
 
     # Páginas legais
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True); install_mocks(ctx)
