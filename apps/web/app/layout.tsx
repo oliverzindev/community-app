@@ -40,6 +40,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="pt-PT" className={archivo.variable}>
       <body className="flex min-h-screen flex-col">
+        {/* ao atualizar a página (F5 / puxar para baixo) volta ao topo, como quem abre de novo;
+            voltar atrás continua a repor a posição */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var n=performance.getEntriesByType('navigation')[0];if(n&&n.type==='reload'){history.scrollRestoration='manual';scrollTo(0,0);addEventListener('load',function(){scrollTo(0,0);setTimeout(function(){history.scrollRestoration='auto'},0)})}}catch(e){}"
+          }}
+        />
         <a href="#conteudo" className="sr-only z-50 rounded-lg bg-royal px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
           Saltar para o conteúdo
         </a>
