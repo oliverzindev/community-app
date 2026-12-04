@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
 const H = { "cache-control": "private, no-store" };
 const json = (b: unknown, status = 200) => NextResponse.json(b, { status, headers: H });
 
+const AVISO = "A subscrição renova-se todos os meses até a cancelares; avisamos 3 dias antes de cada renovação. Na primeira subscrição tens 14 dias para desistir com reembolso.";
+
 export async function POST(req: Request) {
   const { supabase, user } = await currentUser();
   if (!supabase || !user) return json({ ok: false, code: "AUTH_REQUIRED", error: "Entra na tua conta." }, 401);
@@ -40,12 +42,15 @@ export async function POST(req: Request) {
         subscription_data: { metadata: { user_id: user.id } },
         allow_promotion_codes: true,
         locale: "pt",
-        consent_collection: { terms_of_service: "required" },
-        custom_text: {
-          terms_of_service_acceptance: {
-            message: `Aceito os [Termos](${base}/termos). A subscrição renova-se todos os meses até a cancelar; aviso 3 dias antes de cada renovação. Na primeira subscrição tenho 14 dias para desistir com reembolso.`
-          }
-        },
+        // A caixa "Aceito os Termos" da Stripe exige o link dos Termos nos dados públicos da conta Stripe,
+        // que é partilhada com outros negócios do titular. Por isso, por defeito, o aviso vai junto ao botão
+        // de pagar (com o link para os Termos do site). STRIPE_TOS_CONSENT=1 liga a caixa da Stripe.
+        ...(process.env.STRIPE_TOS_CONSENT === "1"
+          ? {
+              consent_collection: { terms_of_service: "required" as const },
+              custom_text: { terms_of_service_acceptance: { message: `Aceito os [Termos](${base}/termos). ${AVISO}` } }
+            }
+          : { custom_text: { submit: { message: `Ao subscrever aceitas os [Termos de utilização](${base}/termos) e a [Política de privacidade](${base}/privacidade). ${AVISO}` } } }),
         success_url: `${base}/planos?assinatura=ok`,
         cancel_url: `${base}/planos`
       });
