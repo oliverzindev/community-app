@@ -14,7 +14,7 @@ export default function TermosPage() {
           dúvidas, pedidos e reclamações:{" "}
           <a href={`mailto:${TITULAR.email}`} className="text-brand-300 underline-offset-2 hover:underline">{campo(TITULAR.email)}</a>.
         </p>
-        <p>A identificação legal de quem presta o serviço está no fim destes Termos, em «Informação legal».</p>
+        {LEGAL_COMPLETO && <p>A identificação legal de quem presta o serviço está no fim destes Termos, em «Informação legal».</p>}
       </Clausula>
 
       <Clausula n={2} title="O que é o serviço">
