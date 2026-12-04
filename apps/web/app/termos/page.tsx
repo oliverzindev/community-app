@@ -36,7 +36,7 @@ export default function TermosPage() {
       <Clausula n={5} title="Pagamento e renovação automática">
         <p>O pagamento é feito pela Stripe, com cartão (e Apple Pay ou Google Pay, quando disponíveis). Nós nunca vemos nem guardamos os dados do teu cartão.</p>
         <p>A subscrição <strong className="text-ink">renova-se automaticamente</strong> todos os meses, na mesma data, pelo mesmo valor, até a cancelares.</p>
-        <p><strong className="text-ink">{avisoDias} dias antes de cada renovação</strong> enviamos-te um email a lembrar a data e o valor, e mostramos o mesmo aviso na tua conta, para poderes cancelar a tempo se quiseres.</p>
+        <p><strong className="text-ink">{avisoDias} dias antes de cada renovação</strong> mostramos um aviso na tua conta com a data e o valor, para poderes cancelar a tempo se quiseres. A data da próxima renovação está sempre visível na página Planos.</p>
         <p>Se um pagamento falhar, a Stripe tenta de novo durante alguns dias. Se continuar a falhar, a conta volta ao plano Grátis.</p>
       </Clausula>
 

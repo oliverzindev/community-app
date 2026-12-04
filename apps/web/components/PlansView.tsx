@@ -13,7 +13,7 @@ const FAQ: [string, string][] = [
   ["Preciso de conta?", "Sim, para pesquisar, abrir produtos ou ir para a HipoBuy. A conta é grátis e entras num clique com o Google ou o Discord."],
   ["Qual é a diferença para o Grátis?", "O Grátis chega para experimentar. O Pro é para quem compra com frequência: 10 pesquisas por dia, pesquisa por foto, todos os resultados de cada pesquisa, a loja completa de cada vendedor e filtros para encontrar vendedores de confiança."],
   ["Como passo para o Pro?", "Carrega em \"Assinar o Pro\" e pagas com cartão na página segura da Stripe. O Pro fica ativo logo a seguir."],
-  ["A subscrição renova sozinha?", "Sim, todos os meses, até cancelares. 3 dias antes de cada renovação avisamos-te por email e aqui no site."],
+  ["A subscrição renova sozinha?", "Sim, todos os meses, até cancelares. 3 dias antes de cada renovação aparece um aviso aqui no site, com a data e o valor."],
   ["Como cancelo?", "Aqui nesta página, em \"A tua subscrição\" → \"Cancelar assinatura\". Não há mais cobranças e ficas com o Pro até ao fim do mês já pago."],
   ["E se me arrepender?", "Na primeira subscrição tens 14 dias para desistir e devolvemos o valor total. Vê os Termos."]
 ];
