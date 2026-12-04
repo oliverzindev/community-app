@@ -480,6 +480,8 @@ with sync_playwright() as pw:
     page = ctx.new_page()
     page.goto(BASE + "/termos", wait_until="networkidle"); t = page.inner_text("main")
     check("[legal] termos: renovação automática, aviso 3 dias, 14 dias, cancelar", all(x in t for x in ["renova-se automaticamente", "3 dias antes", "14 dias", "Cancelar assinatura", "Livro de Reclamações"]))
+    check("[legal] sem dados preenchidos: não mostra NIF/morada, só o email", "NIF" not in t and "preencher" not in t and "communityreppt@gmail.com" in t)
+    check("[legal] rodapé sem link de Informação legal", "Informação legal" not in page.inner_text("footer"))
     page.goto(BASE + "/cookies", wait_until="networkidle")
     check("[legal] página de cookies existe", "Política de cookies" in page.inner_text("main") and "estritamente necessários" in page.inner_text("main"))
     page.goto(BASE + "/privacidade", wait_until="networkidle")

@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { BRAND } from "@community/shared";
 import { Logo } from "./Logo";
-import { TITULAR } from "@/lib/legal";
+import { LEGAL_COMPLETO, TITULAR } from "@/lib/legal";
 import { IconDiscord } from "./icons";
 
 const COLS = [
   { h: "Plataforma", links: [["/sobre", "Sobre e transparência"], ["/", "Como funciona"], ["/guias", "Guias e tutoriais"]] },
   { h: "Compras", links: [["/como-comprar", "Comprar na HipoBuy"], ["/como-comprar", "Taxas e envios"], ["/guias", "Dicas de compra"]] },
   { h: "Comunidade", links: [[BRAND.links.discord, "Discord da comunidade"], ["/suporte", "FAQ"]] },
-  { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ["/termos#info-legal", "Informação legal"], ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
+  { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ...(LEGAL_COMPLETO ? [["/termos#info-legal", "Informação legal"]] : []), ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
 ];
 
 export function Footer() {

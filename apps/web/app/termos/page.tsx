@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Clausula, LegalPage } from "@/components/LegalPage";
-import { SUBSCRICAO, TITULAR, campo } from "@/lib/legal";
+import { LEGAL_COMPLETO, SUBSCRICAO, TITULAR, campo } from "@/lib/legal";
 export const metadata: Metadata = { title: "Termos de utilização" };
 
 export default function TermosPage() {
@@ -74,12 +74,14 @@ export default function TermosPage() {
       <Clausula n={10} title="Alterações a estes termos">
         <p>Se mudarmos estes termos de forma importante, avisamos-te por email ou no site antes de a mudança entrar em vigor.</p>
       </Clausula>
+      {LEGAL_COMPLETO && (
       <section id="info-legal" aria-labelledby="info-legal-t" className="scroll-mt-24 border-t border-line pt-5 text-xs leading-relaxed text-faint">
         <h2 id="info-legal-t" className="font-semibold text-muted">Informação legal</h2>
         <p className="mt-1">
           Prestador do serviço: {campo(TITULAR.nome)} · NIF {campo(TITULAR.nif)} · {campo(TITULAR.morada)} · {campo(TITULAR.email)}
         </p>
       </section>
+      )}
     </LegalPage>
   );
 }
