@@ -6,8 +6,8 @@
 export const TITULAR = {
   nome: "", // nome completo ou nome comercial
   nif: "",
-  morada: "", // pode ser só a localidade
-  email: "" // email de apoio e reclamações
+  morada: "", // morada do domicílio virtual (não a de casa)
+  email: "" // email profissional (Google Workspace), o único contacto em destaque no site
 };
 
 export const LEGAL_ATUALIZADO = "3 de dezembro de 2026";

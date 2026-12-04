@@ -10,7 +10,10 @@ export default function TermosPage() {
     <LegalPage title="Termos de utilização" intro="As regras para usar a Community Rep e para assinar o plano Pro.">
       <Clausula n={1} title="Quem somos">
         <p>
-          A Community Rep é um serviço prestado por {campo(TITULAR.nome)}, NIF {campo(TITULAR.nif)}, com domicílio em {campo(TITULAR.morada)}. Contacto:{" "}
+          A Community Rep é um serviço de {campo(TITULAR.nome)}, NIF {campo(TITULAR.nif)}, com morada em {campo(TITULAR.morada)}.
+        </p>
+        <p>
+          Contacto para dúvidas, pedidos e reclamações:{" "}
           {TITULAR.email ? <a href={`mailto:${TITULAR.email}`} className="text-brand-300 underline-offset-2 hover:underline">{TITULAR.email}</a> : "(a preencher)"}.
         </p>
       </Clausula>

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { BRAND } from "@community/shared";
 import { Logo } from "./Logo";
+import { TITULAR } from "@/lib/legal";
 import { IconDiscord } from "./icons";
 
 const COLS = [
-  { h: "Plataforma", links: [["/sobre", "Sobre a Community Rep"], ["/", "Como funciona"], ["/guias", "Guias e tutoriais"]] },
+  { h: "Plataforma", links: [["/sobre", "Sobre e transparência"], ["/", "Como funciona"], ["/guias", "Guias e tutoriais"]] },
   { h: "Compras", links: [["/como-comprar", "Comprar na HipoBuy"], ["/como-comprar", "Taxas e envios"], ["/guias", "Dicas de compra"]] },
   { h: "Comunidade", links: [[BRAND.links.discord, "Discord da comunidade"], ["/suporte", "Suporte"], ["/", "Novidades"]] },
   { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
@@ -18,6 +19,11 @@ export function Footer() {
         <div className="md:col-span-2">
           <Logo />
           <p className="mt-3 max-w-xs text-sm text-muted">A tua plataforma de compras internacionais da comunidade.</p>
+          {TITULAR.email && (
+            <p className="mt-2 text-sm text-muted">
+              Contacto: <a href={`mailto:${TITULAR.email}`} className="text-brand-300 hover:text-white">{TITULAR.email}</a>
+            </p>
+          )}
           <a href={BRAND.links.discord} target="_blank" rel="noopener noreferrer" className="btn btn-ghost mt-4"><IconDiscord size={16} /> Entrar na comunidade</a>
         </div>
         {COLS.map((c) => (
