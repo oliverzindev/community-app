@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = sys.argv[1].rstrip("/")
 MOCK = "--mock-search" in sys.argv
-AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") == "1"  # IA "em breve" quando desligada
+AI_ON = os.environ.get("NEXT_PUBLIC_AI_ENABLED") != "0"  # IA "em breve" quando desligada
 OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
 os.makedirs(OUT, exist_ok=True)
 

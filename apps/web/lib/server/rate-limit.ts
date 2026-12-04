@@ -16,7 +16,8 @@ export const LIMITES = {
   paginas: [{ max: 200, s: 3600 }, { max: 600, s: 86400 }],
   loja: [{ max: 20, s: 3600 }, { max: 60, s: 86400 }],
   foto: [{ max: 10, s: 3600 }, { max: 30, s: 86400 }],
-  extensao: [{ max: 60, s: 3600 }, { max: 300, s: 86400 }]
+  extensao: [{ max: 60, s: 3600 }, { max: 300, s: 86400 }],
+  ia: [{ max: 15, s: 3600 }, { max: 40, s: 86400 }]
 } as const;
 export type Balde = keyof typeof LIMITES;
 

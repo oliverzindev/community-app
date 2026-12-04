@@ -51,9 +51,11 @@ async function translateBatch(texts: string[], dir: "pt-zh" | "zh-pt"): Promise<
       /* cai para o MyMemory */
     }
   }
-  // Gemini: um só pedido para a lista toda
-  const g = await geminiTranslate(texts, dir);
-  if (g && g.some(Boolean)) return g;
+  // Gemini só se for pedido (GEMINI_TRADUCAO=1): no plano grátis os ~500 pedidos por dia ficam para a IA do Pro
+  if (process.env.GEMINI_TRADUCAO === "1") {
+    const g = await geminiTranslate(texts, dir);
+    if (g && g.some(Boolean)) return g;
+  }
   // MyMemory: paralelo com limite de concorrência (~6 pedidos ao mesmo tempo)
   const out: (string | null)[] = new Array(texts.length);
   const CONCURRENCY = 6;

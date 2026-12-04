@@ -31,6 +31,7 @@ export default function PrivacidadePage() {
           <li>Supabase (contas e base de dados, na UE) e Vercel (alojamento do site).</li>
           <li>Stripe (pagamentos) e o programa de faturação, para emitir as faturas.</li>
           <li>Serviços de pesquisa e tradução (JustOneAPI, Apify, Google Gemini, DeepL, MyMemory): recebem o texto da pesquisa ou do anúncio, nunca o teu nome ou email.</li>
+          <li>Funções de IA e pesquisa por foto (Google Gemini): recebem os dados do anúncio ou a foto que envias. Usamos o plano gratuito do Gemini, em que a Google pode usar esse conteúdo para melhorar os seus serviços, por isso não envies fotos com dados pessoais.</li>
           <li>Google e Discord, se entrares com eles.</li>
         </ul>
         <p>Alguns destes serviços estão fora da UE. Nesses casos usam as garantias previstas no RGPD, como as cláusulas contratuais-tipo da Comissão Europeia.</p>
