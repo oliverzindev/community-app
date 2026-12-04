@@ -8,7 +8,7 @@ const COLS = [
   { h: "Plataforma", links: [["/sobre", "Sobre e transparência"], ["/", "Como funciona"], ["/guias", "Guias e tutoriais"]] },
   { h: "Compras", links: [["/como-comprar", "Comprar na HipoBuy"], ["/como-comprar", "Taxas e envios"], ["/guias", "Dicas de compra"]] },
   { h: "Comunidade", links: [[BRAND.links.discord, "Discord da comunidade"], ["/suporte", "Suporte"], ["/", "Novidades"]] },
-  { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
+  { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ["/termos#info-legal", "Informação legal"], ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
 ];
 
 export function Footer() {

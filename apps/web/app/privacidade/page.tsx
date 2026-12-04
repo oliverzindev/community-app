@@ -9,7 +9,7 @@ export default function PrivacidadePage() {
     <LegalPage title="Política de privacidade" intro="Que dados guardamos, para quê, e o que podes fazer com eles.">
       <Clausula n={1} title="Responsável pelos dados">
         <p>Para qualquer pedido sobre os teus dados, ou para saberes quem presta o serviço, escreve para {campo(TITULAR.email)}.</p>
-        <p className="text-sm">Responsável: {campo(TITULAR.nome)}, NIF {campo(TITULAR.nif)}, {campo(TITULAR.morada)}.</p>
+        <p className="text-sm">A identificação legal do responsável está na <Link href="/termos#info-legal" className="text-brand-300 underline-offset-2 hover:underline">Informação legal</Link>.</p>
       </Clausula>
 
       <Clausula n={2} title="Que dados guardamos">

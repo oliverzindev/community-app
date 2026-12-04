@@ -10,12 +10,11 @@ export default function TermosPage() {
     <LegalPage title="Termos de utilização" intro="As regras para usar a Community Rep e para assinar o plano Pro.">
       <Clausula n={1} title="Quem somos">
         <p>
-          A Community Rep é um serviço de {campo(TITULAR.nome)}, NIF {campo(TITULAR.nif)}, com morada em {campo(TITULAR.morada)}.
+          A Community Rep é um serviço independente, feito para a comunidade que compra em marketplaces chineses. Contacto para
+          dúvidas, pedidos e reclamações:{" "}
+          <a href={`mailto:${TITULAR.email}`} className="text-brand-300 underline-offset-2 hover:underline">{campo(TITULAR.email)}</a>.
         </p>
-        <p>
-          Contacto para dúvidas, pedidos e reclamações:{" "}
-          {TITULAR.email ? <a href={`mailto:${TITULAR.email}`} className="text-brand-300 underline-offset-2 hover:underline">{TITULAR.email}</a> : "(a preencher)"}.
-        </p>
+        <p>A identificação legal de quem presta o serviço está no fim destes Termos, em «Informação legal».</p>
       </Clausula>
 
       <Clausula n={2} title="O que é o serviço">
@@ -75,6 +74,12 @@ export default function TermosPage() {
       <Clausula n={10} title="Alterações a estes termos">
         <p>Se mudarmos estes termos de forma importante, avisamos-te por email ou no site antes de a mudança entrar em vigor.</p>
       </Clausula>
+      <section id="info-legal" aria-labelledby="info-legal-t" className="scroll-mt-24 border-t border-line pt-5 text-xs leading-relaxed text-faint">
+        <h2 id="info-legal-t" className="font-semibold text-muted">Informação legal</h2>
+        <p className="mt-1">
+          Prestador do serviço: {campo(TITULAR.nome)} · NIF {campo(TITULAR.nif)} · {campo(TITULAR.morada)} · {campo(TITULAR.email)}
+        </p>
+      </section>
     </LegalPage>
   );
 }

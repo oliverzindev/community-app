@@ -7,7 +7,7 @@ export const TITULAR = {
   nome: "", // nome completo ou nome comercial
   nif: "",
   morada: "", // morada do domicílio virtual (não a de casa)
-  email: "" // email profissional (Google Workspace), o único contacto em destaque no site
+  email: "communityreppt@gmail.com" // email de suporte (o mesmo da conta de admin); trocar pelo email profissional quando existir
 };
 
 export const LEGAL_ATUALIZADO = "3 de dezembro de 2026";
