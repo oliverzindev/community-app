@@ -4,7 +4,7 @@
  * mostram "(a preencher)" e o botão de assinar fica desligado.
  */
 export const TITULAR = {
-  nome: "", // nome completo ou nome comercial
+  nome: "Community Rep", // nome comercial; juntar o nome do titular quando chegar (ex.: "Community Rep, de Fulano")
   nif: "",
   morada: "", // morada do domicílio virtual (não a de casa)
   email: "communityreppt@gmail.com" // email de suporte (o mesmo da conta de admin); trocar pelo email profissional quando existir
