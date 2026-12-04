@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { BRAND } from "@community/shared";
-import { IconCart, IconCheck } from "@/components/icons";
+import { IconCart } from "@/components/icons";
 import { PageHeader } from "@/components/PageHeader";
 
 export const metadata: Metadata = { title: "Como comprar na HipoBuy" };
@@ -35,14 +35,6 @@ export default function ComoComprarPage() {
         ))}
       </ol>
 
-      <div className="card mt-8 p-6">
-        <h3 className="flex items-center gap-2 font-semibold text-ink"><IconCheck size={18} className="text-brand-400" /> Bom saber</h3>
-        <ul className="mt-3 space-y-2 text-sm text-muted">
-          <li>Os preços na Community Rep são aproximados e não incluem portes nem a taxa de serviço do agente.</li>
-          <li>Os links apontam sempre para o anúncio original. Não alteramos identificadores de produto.</li>
-          <li>Confirma sempre o artigo com o vendedor (fotos/vídeo) antes de comprar.</li>
-        </ul>
-      </div>
     </div>
   );
 }
