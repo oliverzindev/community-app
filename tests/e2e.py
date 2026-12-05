@@ -634,6 +634,22 @@ with sync_playwright() as pw:
         check("[conta] no limite mostra 'Chegaste ao limite' com os planos", dlg.count() == 1 and "Chegaste ao limite".lower() in dlg.inner_text().lower() and "Usaste 10 de 10" in dlg.inner_text(), dlg.inner_text()[:100] if dlg.count() else "sem janela")
         ctx.close()
 
+    # Endereço antigo da Vercel reencaminha as páginas para o domínio próprio (a API continua)
+    import urllib.request as _ur
+    class _NoRedir(_ur.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k): return None
+    _op = _ur.build_opener(_NoRedir)
+    def _get(path, host):
+        rq = _ur.Request(BASE + path, headers={"Host": host})
+        try: r = _op.open(rq); return r.status, r.headers.get("Location")
+        except _ur.HTTPError as e: return e.code, e.headers.get("Location")
+    st, loc = _get("/pesquisa?q=t%C3%A9nis", "community-app-gules-beta.vercel.app")
+    check("[dominio] endereço antigo leva para www.communityrep.pt (mesma página)", st == 308 and loc == "https://www.communityrep.pt/pesquisa?q=t%C3%A9nis", f"{st} {loc}")
+    st, loc = _get("/api/videos", "community-app-gules-beta.vercel.app")
+    check("[dominio] a API continua a responder no endereço antigo", st != 308, f"{st} {loc}")
+    st, loc = _get("/", "localhost:3100")
+    check("[dominio] o endereço normal não é reencaminhado", st == 200, f"{st} {loc}")
+
     # Botões de login social só quando o fornecedor está ligado
     if MOCK:
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}); install_mocks(ctx, logged=False, providers=[]); page = ctx.new_page()

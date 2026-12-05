@@ -11,7 +11,7 @@
 Site para a comunidade lusófona (sobretudo Portugal) **pesquisar no Xianyu (闲鱼) em português** e
 **comprar pela HipoBuy** (parceiro oficial) com o código de convite **F9WKIDYKC**.
 
-- Site: https://www.communityrep.pt (domínio .pt comprado no dominios.pt, DNS lá: A @ 216.198.79.1 e CNAME www para o Vercel; communityrep.pt reencaminha para www). Endereço antigo: https://community-app-gules-beta.vercel.app
+- Site: https://www.communityrep.pt (domínio .pt comprado no dominios.pt, DNS lá: A @ 216.198.79.1 e CNAME www para o Vercel; communityrep.pt reencaminha para www). Endereço antigo https://community-app-gules-beta.vercel.app: as páginas reencaminham (308) para www.communityrep.pt no middleware; /api/* continua a responder nos dois (extensão)
 - Repositório: `oliverzindev/community-app` (o Vercel publica sozinho cada push no `main`).
 - Donos: o Oliver e o sócio dele (cunhado). Admins no painel: `communityreppt@gmail.com` (falta o email do sócio).
 

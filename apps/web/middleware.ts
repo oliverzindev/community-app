@@ -18,7 +18,17 @@ function notFound(req: NextRequest) {
   return NextResponse.rewrite(new URL("/__nao-existe", req.url), { status: 404 });
 }
 
+// Endereço antigo da Vercel: as páginas passam para o domínio próprio.
+// A API continua a responder nos dois (a extensão pode ainda usar o antigo).
+const HOST_ANTIGO = "community-app-gules-beta.vercel.app";
+const SITE = "https://www.communityrep.pt";
+
 export async function middleware(req: NextRequest) {
+  const host = (req.headers.get("host") || "").toLowerCase();
+  if (host === HOST_ANTIGO && !req.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.redirect(SITE + req.nextUrl.pathname + req.nextUrl.search, 308);
+  }
+
   const adminArea = isAdminPath(req.nextUrl.pathname);
   if (!supabaseReady) return adminArea ? notFound(req) : NextResponse.next();
 
