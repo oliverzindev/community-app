@@ -1,7 +1,7 @@
 import "server-only";
 import type { MarketplaceId, Product, SearchResponse, SortKey } from "@community/shared";
 import { searchMarketplace } from "@/lib/server/providers";
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { queryToChinese, titlesToPt } from "@/lib/server/translate";
 
@@ -107,7 +107,7 @@ export async function cachedTitles(titles: string[]): Promise<Record<string, str
         if (Object.keys(map).length < list.length * 0.6) throw new Error("tradução incompleta");
         return map;
       },
-      ["titles-v1", createHmac("sha1", "t").update(list.join("\u0001")).digest("hex")],
+      ["titles-v1", createHash("sha256").update(list.join("\u0001")).digest("hex")],
       { revalidate: D7 }
     )();
   } catch {

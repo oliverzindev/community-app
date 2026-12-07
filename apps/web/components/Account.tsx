@@ -386,7 +386,8 @@ const diasAte = (iso: string | null) => (iso ? Math.ceil((new Date(iso).getTime(
 export async function acaoAssinatura(acao: "assinar" | "cancelar" | "retomar" | "gerir") {
   const r = await fetch("/api/assinatura", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acao }) });
   const j = await r.json().catch(() => ({}));
-  if (j?.url) window.location.href = j.url;
+  // só segue para páginas da Stripe (checkout e portal do cliente)
+  if (j?.url && /^https:\/\/(checkout|billing)\.stripe\.com\//.test(j.url)) window.location.href = j.url;
   return j as { ok?: boolean; error?: string; url?: string };
 }
 

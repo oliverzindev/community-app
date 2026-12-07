@@ -4,7 +4,7 @@
 > Mantém a identidade visual, as regras de segurança e as decisões abaixo. Fala em português com o
 > Oliver (trata-o por "Oliver"; ele escreve em PT-BR, o site usa PT-PT). Faz `git pull` antes de começar.
 >
-> Última atualização: 3 de dezembro de 2026.
+> Última atualização: 7 de dezembro de 2026.
 
 ## 1. O que é
 
@@ -163,3 +163,16 @@ detalhe do produto 200/h e 1000/dia; títulos 150/h; páginas seguintes da pesqu
 pesquisa por foto 10/h e 30/dia; `/api/xianyu-detalhe` (extensão, sem conta) 60/h e 300/dia por IP, com cache de 12 h por anúncio.
 Passou o limite → 429 `RATE_LIMIT`. Conta na base de dados (`rate_hit`, migração `20261204_limites_de_uso.sql`); sem a
 migração conta na memória do servidor. O `/api/feed` usa a cache de dados, por isso mudar o URL não volta a pagar.
+
+
+## Ferramentas do Claude no repositório (7 dez 2026)
+
+`.claude/settings.json` liga, no Claude Code, os plugins oficiais (o Claude Code pergunta se pode instalar ao abrir o repositório):
+- **Segurança:** `claude-security` e `security-guidance` (Anthropic); `static-analysis` (Semgrep/CodeQL), `insecure-defaults`,
+  `differential-review` (rever cada alteração antes do push) e `supply-chain-risk-auditor` (dependências) da Trail of Bits.
+- **Design e vídeo:** `frontend-design` (Anthropic) e `remotion` (vídeos em React, para a pasta `design/` e anúncios).
+
+Varredura Semgrep (regras abertas de JavaScript/TypeScript/segredos, 126 ficheiros): sem segredos no código e sem injeções.
+Corrigido: o botão de assinar só segue para `checkout.stripe.com`/`billing.stripe.com`; a chave da cache de títulos usa sha256.
+**Risco principal que fica:** Next.js 14.2.35 tem avisos de segurança graves (DoS e SSRF em Server Components/Server Actions,
+RCE no otimizador de imagens — este está desligado). Só se resolve com a migração para Next 15.5 (ver Pendentes).
