@@ -120,6 +120,7 @@ Ficheiros principais:
 - Stripe (pagamentos do Pro).
 - Aviso no site/IA quando o produto tem marca que a HipoBuy bloqueia (precisa da lista de palavras — pedir à HipoBuy).
 - Taxa de serviço da HipoBuy no total da IA.
+- IA (quando for ligada): perguntar se a compra vai **com caixa ou sem caixa** antes de estimar peso e frete (decisão do Oliver, 7 dez 2026). O FAQ já descreve isto; a IA continua "Em breve".
 - Alertas de achados (guardar pesquisa e avisar) — "em breve".
 - SMTP próprio (Resend) antes de divulgar (o email do Supabase tem limite baixo por hora).
 - Login com Facebook (exige verificação na Meta).
