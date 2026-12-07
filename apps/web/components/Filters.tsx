@@ -124,7 +124,7 @@ export function Filters({
 
       <div className="mt-5">
         <p className="label flex items-center gap-2">
-          Lojas {shopsLocked && <span className="rounded-full bg-royal/20 px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-brand-300">🔒 Pro</span>}
+          Lojas {shopsLocked && <span className="rounded-full bg-royal/20 px-1.5 py-px text-[10px] font-bold normal-case tracking-normal text-brand-300">Pro</span>}
         </p>
         <div className="mt-2 space-y-1">
           {LOJAS.map((c) => (

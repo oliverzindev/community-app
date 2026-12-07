@@ -517,7 +517,7 @@ function SellerCard({ seller, location }: { seller: NonNullable<ProductDetail["s
             onClick={() => openStore({ userId: seller.userId, nick: seller.nick, avatar: seller.avatar })}
             className="btn btn-primary flex-1 px-3 py-2 text-sm"
           >
-            Ver loja do vendedor{isPro(quota) ? "" : " 🔒"}
+            Ver loja do vendedor{isPro(quota) ? "" : " · Pro"}
           </button>
           <a
             href={`https://www.goofish.com/personal?userId=${seller.userId}`}

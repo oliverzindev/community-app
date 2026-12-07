@@ -29,6 +29,14 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(SITE + req.nextUrl.pathname + req.nextUrl.search, 308);
   }
 
+  // /FAQ, /Faq, /suporte (endereço antigo) → /faq
+  const p = req.nextUrl.pathname;
+  if (/^\/(faq|suporte)\/?$/i.test(p) && p !== "/faq") {
+    const u = req.nextUrl.clone();
+    u.pathname = "/faq";
+    return NextResponse.redirect(u, 308);
+  }
+
   const adminArea = isAdminPath(req.nextUrl.pathname);
   if (!supabaseReady) return adminArea ? notFound(req) : NextResponse.next();
 

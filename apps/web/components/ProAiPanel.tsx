@@ -89,7 +89,7 @@ export function ProAiPanel({ productId }: { productId: string }) {
         <h3 id="ia-pro" className="flex items-center gap-2 font-display text-base font-bold text-white">
           <span aria-hidden className="text-brand-300">✦</span> IA Pro
         </h3>
-        {!pro && <span className="rounded-full bg-royal/25 px-2 py-0.5 text-[11px] font-bold text-brand-200">🔒 Pro</span>}
+        {!pro && <span className="rounded-full bg-royal/25 px-2 py-0.5 text-[11px] font-bold text-brand-200">Pro</span>}
       </div>
 
       {!pro && (

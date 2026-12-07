@@ -43,7 +43,7 @@ Site para a comunidade lusófona (sobretudo Portugal) **pesquisar no Xianyu (闲
 
 ## 4. Stack e código
 
-- Monorepo: `apps/web` (Next.js 14 App Router + Tailwind + framer-motion) e `packages/shared` (`@community/shared`, tipos).
+- Monorepo: `apps/web` (Next.js 15.5 App Router + React 19 + Tailwind + framer-motion) e `packages/shared` (`@community/shared`, tipos).
 - Supabase (auth + Postgres): projeto `qjuzjixvsvbnvvopsbwx`. Login por email com confirmação (PKCE,
   `/auth/callback`), **Google** e **Discord** ativos (botões só aparecem se o fornecedor estiver ligado).
   Facebook ainda não.
@@ -60,6 +60,7 @@ Ficheiros principais:
 | Loja do vendedor (Pro) | `components/StoreDrawer.tsx`, `app/api/loja`, `lib/server/seller-store.ts` (Apify `pizani~goofish-seller-product-list`, ~$5/1000 produtos, cache 6 h) |
 | Detalhe do produto + painel IA Pro | `components/ProductViewer.tsx`, `ProAiPanel.tsx` |
 | Conta, planos, janela de bloqueio | `components/Account.tsx` (`PlanCards`, `gate()`), `PlansView.tsx`, `app/planos` |
+| FAQ (`/faq`; `/FAQ`, `/suporte` reencaminham no middleware) | `app/faq/page.tsx` |
 | Login/registo | `components/AuthView.tsx`, `AuthShowcase.tsx` |
 | Painel de admin | `app/admin`, `components/AdminDashboard.tsx`, `app/api/admin/*` |
 | Servidor: pesquisa / quota / IA | `lib/server/search.ts`, `account.ts`, `ai-product.ts` |
@@ -125,8 +126,7 @@ Ficheiros principais:
 - Marcar o sócio como admin quando der o email.
 - Segurança: rate limiting, Turnstile no registo, monitorização. (Cabeçalhos de segurança já ativos em `next.config.mjs`;
   `/_next/image` desligado — o site não usa next/image.)
-- **Atualizar Next.js 14 → 15.5 LTS** (o 14 já não recebe correções; ver avisos de out. 2026). Exige migração
-  (`cookies()`/`params` assíncronos) — fazer com calma e testes.
+- ~~Atualizar Next.js 14 → 15.5~~ feito a 7 dez 2026 (Next 15.5.29 + React 19.2.9, `overrides` na raiz para uma só versão do React).
 - Markup "Final Price" ~2,5% da HipoBuy em artigos do Xianyu: à espera de mais exemplos.
 - A marca Google no ecrã de login só mostra "Community Rep" depois de verificar a marca no Google Cloud.
 
@@ -174,5 +174,5 @@ migração conta na memória do servidor. O `/api/feed` usa a cache de dados, po
 
 Varredura Semgrep (regras abertas de JavaScript/TypeScript/segredos, 126 ficheiros): sem segredos no código e sem injeções.
 Corrigido: o botão de assinar só segue para `checkout.stripe.com`/`billing.stripe.com`; a chave da cache de títulos usa sha256.
-**Risco principal que fica:** Next.js 14.2.35 tem avisos de segurança graves (DoS e SSRF em Server Components/Server Actions,
-RCE no otimizador de imagens — este está desligado). Só se resolve com a migração para Next 15.5 (ver Pendentes).
+**Risco (resolvido a 7 dez):** o Next.js 14.2.35 tinha avisos de segurança graves (DoS e SSRF em Server Components/Server Actions,
+RCE no otimizador de imagens — este está desligado). Resolvido com a migração para Next 15.5.29 (fica só um aviso do PostCSS interno do Next, usado no build com os nossos ficheiros).

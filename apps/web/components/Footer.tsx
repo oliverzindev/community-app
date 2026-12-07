@@ -7,7 +7,7 @@ import { IconDiscord } from "./icons";
 const COLS = [
   { h: "Plataforma", links: [["/sobre", "Sobre e transparência"], ["/", "Como funciona"]] },
   { h: "Compras", links: [["/como-comprar", "Comprar na HipoBuy"], ["/guias", "Guias e tutoriais"]] },
-  { h: "Comunidade", links: [[BRAND.links.discord, "Discord da comunidade"], ["/suporte", "FAQ"]] },
+  { h: "Comunidade", links: [[BRAND.links.discord, "Discord da comunidade"], ["/faq", "FAQ"]] },
   { h: "Legal", links: [["/termos", "Termos de utilização"], ["/privacidade", "Política de privacidade"], ["/cookies", "Política de cookies"], ...(LEGAL_COMPLETO ? [["/termos#info-legal", "Informação legal"]] : []), ["https://www.livroreclamacoes.pt", "Livro de Reclamações"]] }
 ];
 

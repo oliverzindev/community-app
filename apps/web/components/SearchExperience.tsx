@@ -641,7 +641,7 @@ function SidePanel() {
   return (
     <>
           <div className="card p-4">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">⚡ Como funciona?</h3>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-ink">Como funciona?</h3>
             <ol className="mt-3 space-y-3">
               {[
                 ["1", "Pesquisa o produto", "Encontra o que queres no Xianyu, em português."],
@@ -724,7 +724,7 @@ async function titlesFor(items: Product[]): Promise<Record<string, string>> {
  */
 function ResultsFooter(props: {
   loadingMore: boolean; pageDone: boolean; more: boolean; locked: boolean; failed: boolean;
-  sentinelRef: React.RefObject<HTMLDivElement>; page: number; lastPage: number; pro: boolean;
+  sentinelRef: React.RefObject<HTMLDivElement | null>; page: number; lastPage: number; pro: boolean;
   onPage: (p: number) => void; onRetry: () => void; onPro: () => void;
 }) {
   const { loadingMore, pageDone, more, locked, failed, sentinelRef, page, lastPage, pro, onPage, onRetry, onPro } = props;
@@ -755,7 +755,7 @@ function ResultsFooter(props: {
         <div className="card flex flex-col items-center gap-3 p-6 text-center">
           <p className="font-semibold text-ink">Há mais produtos nesta pesquisa</p>
           <p className="max-w-md text-sm text-muted">No plano Grátis vês a 1.ª página (20 produtos). Com o Pro passas às páginas seguintes, e cada uma já está carregada quando chegas lá.</p>
-          <button type="button" onClick={onPro} className="btn btn-primary px-5 py-2.5">🔒 Ver a página 2 com o Pro</button>
+          <button type="button" onClick={onPro} className="btn btn-primary px-5 py-2.5">Ver a página 2 com o Pro</button>
         </div>
       )}
       {(page > 1 || more) && (
@@ -768,14 +768,15 @@ function ResultsFooter(props: {
                 type="button"
                 onClick={() => onPage(n)}
                 aria-current={n === page ? "page" : undefined}
+                title={n > 1 && !pro ? "Página do plano Pro" : undefined}
                 className={`btn min-w-[2.5rem] px-3 py-2 text-sm ${n === page ? "btn-primary" : "btn-ghost"}`}
               >
-                {n > 1 && !pro ? `🔒 ${n}` : n}
+                {n}
               </button>
             </span>
           ))}
           <button type="button" onClick={() => (more ? onPage(page + 1) : undefined)} disabled={!more} className="btn btn-ghost px-3 py-2 text-sm disabled:opacity-40">
-            {!pro && more ? "🔒 Seguinte ›" : "Seguinte ›"}
+            Seguinte ›
           </button>
         </nav>
       )}

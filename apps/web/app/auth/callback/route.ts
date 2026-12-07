@@ -11,7 +11,7 @@ import { caminhoSeguro } from "@/lib/caminho";
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const next = caminhoSeguro(url.searchParams.get("next"));
-  const supabase = createClient();
+  const supabase = await createClient();
   let ok = false;
   if (supabase) {
     const code = url.searchParams.get("code");

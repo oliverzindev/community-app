@@ -4,9 +4,9 @@ import { cookies } from "next/headers";
 import { SUPABASE_URL, SUPABASE_ANON_KEY, supabaseReady } from "./config";
 
 /** Cliente Supabase no servidor (Server Components / Route Handlers). */
-export function createClient() {
+export async function createClient() {
   if (!supabaseReady) return null;
-  const store = cookies();
+  const store = await cookies();
   return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {

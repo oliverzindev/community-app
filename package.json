@@ -2,7 +2,7 @@
   "name": "community-app",
   "private": true,
   "version": "0.1.0",
-  "description": "Community App — plataforma de pesquisa e compras internacionais para a comunidade lusófona.",
+  "description": "Community App \u2014 plataforma de pesquisa e compras internacionais para a comunidade lus\u00f3fona.",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -15,5 +15,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "react": "19.2.9",
+    "react-dom": "19.2.9"
   }
 }

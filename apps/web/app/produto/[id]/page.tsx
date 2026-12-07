@@ -32,7 +32,8 @@ async function load(id: string): Promise<Load> {
   }
 }
 
-export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const params = await props.params;
   if (!/^\d{6,}$/.test(params.id)) return {};
   const [{ item }, { rate }] = await Promise.all([load(params.id), getRate()]);
   if (!item) return { title: "Produto do Xianyu", description: BRAND.description };
@@ -49,7 +50,8 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   };
 }
 
-export default async function Page({ params }: { params: { id: string } }) {
+export default async function Page(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (!/^\d{6,}$/.test(params.id)) notFound();
   // ver o produto exige conta: sem sessão não se gasta nenhum pedido ao fornecedor
   const { user } = await currentUser();

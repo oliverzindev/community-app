@@ -15,7 +15,7 @@ export interface Quota {
 
 /** Sessão de quem fez o pedido (lida dos cookies e validada no Supabase). */
 export async function currentUser(): Promise<{ supabase: SupabaseClient | null; user: User | null }> {
-  const supabase = createClient();
+  const supabase = await createClient();
   if (!supabase) return { supabase: null, user: null };
   const { data } = await supabase.auth.getUser();
   return { supabase, user: data.user ?? null };

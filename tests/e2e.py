@@ -16,7 +16,7 @@ GOOGLE_AUTH = []  # IA "em breve" quando desligada
 OUT = os.environ.get("SHOTS", "/home/claude/tests/shots")
 os.makedirs(OUT, exist_ok=True)
 
-PAGES = ["/", "/pesquisa", "/planos", "/favoritos", "/historico", "/guias", "/suporte", "/sobre",
+PAGES = ["/", "/pesquisa", "/planos", "/favoritos", "/historico", "/guias", "/faq", "/sobre",
          "/termos", "/privacidade", "/como-comprar", "/login", "/registo"]
 VIEWPORTS = {"desktop": (1440, 900), "tablet": (834, 1112), "mobile": (390, 844)}
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
@@ -198,10 +198,18 @@ with sync_playwright() as pw:
             check(f"[{vp}] {path} sem erros na consola", not errors, "; ".join(errors[:2]))
             check(f"[{vp}] {path} sem erros de rede", not failed, "; ".join(failed[:2]))
             check(f"[{vp}] {path} sem scroll horizontal", overflow <= 1, f"overflow={overflow}px")
-            if path in ("/", "/login", "/favoritos", "/suporte"):
+            if path in ("/", "/login", "/favoritos", "/faq"):
                 page.screenshot(path=f"{OUT}/{vp}{path.replace('/', '_') or '_home'}.png", full_page=False)
             page.close()
         ctx.close()
+
+    # 1a) /faq em qualquer maiúscula e o endereço antigo /suporte
+    ctx = browser.new_context(); install_mocks(ctx); page = ctx.new_page()
+    for src in ["/faq", "/FAQ", "/Faq/", "/suporte"]:
+        r = page.goto(BASE + src, wait_until="domcontentloaded")
+        ok = page.url.rstrip("/").endswith("/faq") and r.status == 200
+        check(f"[faq] {src} abre o FAQ", ok and page.get_by_text("Sobre a IA e o preço final").count() == 1 and page.get_by_text("Quantas pessoas já estão na comunidade?").count() == 1, page.url)
+    ctx.close()
 
     # 1b) Sugestões da barra de pesquisa
     for vp, (w, h) in VIEWPORTS.items():
@@ -816,7 +824,7 @@ with sync_playwright() as pw:
         dlg = page.locator('[role=dialog]')
         check("[grátis] câmara abre janela Pro", dlg.count() == 1 and "pesquisa por foto é pro" in dlg.inner_text().lower())
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
-        check("[grátis] filtro de lojas com cadeado", page.get_by_text("🔒 Pro").count() >= 1)
+        check("[grátis] filtro de lojas com selo Pro (sem emoji)", page.get_by_text("Pro", exact=True).count() >= 1 and page.get_by_text(re.compile("[🔒⚡]")).count() == 0)
         page.get_by_text("Melhores lojas", exact=True).first.click(); page.wait_for_timeout(400)
         check("[grátis] filtro de lojas abre janela Pro", page.locator('[role=dialog]').count() == 1 and "filtros de lojas são pro" in page.locator('[role=dialog]').inner_text().lower())
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
@@ -826,8 +834,9 @@ with sync_playwright() as pw:
         page.wait_for_timeout(500)
         nc = page.locator("article.product-card").count()
         check("[grátis] vê a 1.ª página (20 produtos) e depois o convite Pro", nc == 20 and page.get_by_role("button", name=re.compile("Ver a página 2 com o Pro")).count() == 1, f"{nc} cartões")
-        check("[grátis] botão da página 2 com cadeado", page.locator('nav[aria-label="Páginas de resultados"] button', has_text="🔒 2").count() == 1)
-        page.locator('nav[aria-label="Páginas de resultados"] button', has_text="🔒 2").click(); page.wait_for_timeout(400)
+        p2 = page.locator('nav[aria-label="Páginas de resultados"] button[title="Página do plano Pro"]')
+        check("[grátis] botão da página 2 marcado como Pro, sem cadeado", p2.count() == 1 and p2.inner_text().strip() == "2")
+        p2.click(); page.wait_for_timeout(400)
         check("[grátis] página 2 abre a janela Pro (não carrega)", page.locator('[role=dialog]').count() == 1 and "páginas seguintes com o pro" in page.locator('[role=dialog]').inner_text().lower() and page.locator("article.product-card").count() == 20)
         page.keyboard.press("Escape"); page.wait_for_timeout(400)
         page.get_by_role("button", name=re.compile("Ver a página 2 com o Pro")).click(); page.wait_for_timeout(400)
@@ -845,7 +854,7 @@ with sync_playwright() as pw:
 
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, plan="pro")
         page = ctx.new_page(); page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_timeout(1500)
-        check("[pro] sem cadeados", page.get_by_text("🔒").count() == 0)
+        check("[pro] sem cadeados", page.get_by_text("🔒").count() == 0 and page.locator('button[title="Página do plano Pro"]').count() == 0)
         page.locator("article.product-card").first.click(); page.wait_for_timeout(1500)
         if not AI_ON:
             ia = page.locator("section[aria-labelledby=ia-pro]")

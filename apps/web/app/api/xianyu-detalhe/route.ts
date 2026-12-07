@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, code: "NO_TOKEN", error: "detalhe não ligado" }, { status: 503, headers: CORS });
   }
   // rota aberta (a extensão chama sem conta): limite por IP
-  if (!(await dentroDoLimite(createClient(), "extensao", { ip: ipHash(req) })))
+  if (!(await dentroDoLimite(await createClient(), "extensao", { ip: ipHash(req) })))
     return NextResponse.json({ ok: false, code: "RATE_LIMIT", error: MUITOS_PEDIDOS }, { status: 429, headers: CORS });
   try {
     const data = await detalheEmCache(id);

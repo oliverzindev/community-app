@@ -80,7 +80,7 @@ export function BestShops({
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h2 id="melhores-lojas" className="flex items-center gap-2 font-display text-sm font-extrabold uppercase text-ink">
           Melhores lojas
-          {locked && <span className="rounded-full bg-royal/20 px-1.5 py-px font-sans text-[10px] font-bold normal-case text-brand-300">🔒 Pro para abrir a loja</span>}
+          {locked && <span className="rounded-full bg-royal/20 px-1.5 py-px font-sans text-[10px] font-bold normal-case text-brand-300">Pro para abrir a loja</span>}
         </h2>
         <span className="text-xs text-faint">toca numa loja para ver todos os produtos dela</span>
       </div>
