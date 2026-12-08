@@ -25,6 +25,8 @@ function isActive(path: string, href: string) {
 
 export function Nav() {
   const path = usePathname();
+  // mesma largura do conteúdo: Início, Pesquisar e Admin usam a grelha larga
+  const largo = path === "/" || path.startsWith("/pesquisa") || path.startsWith("/admin");
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -52,7 +54,7 @@ export function Nav() {
         scrolled ? "border-line/80 bg-[#0B0C0F]/90" : "border-transparent bg-navy/60"
       }`}
     >
-      <div className="container-app flex h-16 items-center justify-between gap-3">
+      <div className={`container-app flex h-16 items-center justify-between gap-3 ${largo ? "container-wide" : ""}`}>
         <Link href="/" aria-label="Community Rep, início" className="rounded-xl">
           <Logo collapse animated size={46} />
         </Link>
