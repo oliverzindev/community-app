@@ -2,7 +2,8 @@
 import { MARKETPLACES, type MarketplaceId, type Product } from "@community/shared";
 import { MarketLogo } from "./MarketLogo";
 
-export type Conditions = { novo: boolean; usado: boolean; inspecao: boolean };
+import { lerPreco, type Conditions, type Filtro } from "@/lib/filtro";
+export type { Conditions };
 export type ShopFilters = { melhores: boolean; confiavel: boolean };
 export interface FilterState {
   priceMin: string;
@@ -158,33 +159,26 @@ export function Filters({
   );
 }
 
-/**
- * Estado do produto: a etiqueta oficial do Xianyu (conditionKind) quando existe; senão,
- * o que o vendedor escreveu no título (全新 / 未拆封 = novo; 二手 / 95新 / 九成新 = usado).
- * Sem nada dito, conta como usado: no Xianyu quase tudo é em segunda mão.
- */
-export function conditionOf(p: Product): "novo" | "usado" {
-  if (p.conditionKind === "novo" || p.conditionKind === "usado") return p.conditionKind;
-  const t = p.title || ""; // título original, em chinês
-  if (/全新|未拆|未开封|未使用|没拆|吊牌还在|带吊牌/.test(t) && !/非全新|不是全新|仅拆封/.test(t)) return "novo";
-  return "usado";
-}
-
-/**
- * Filtros de estado: Novo/Usado (com os dois marcados aceita os dois) e "Com inspeção"
- * (验货宝), que é um requisito extra combinável com Novo/Usado.
- */
-export function matchesConditions(p: Product, c: Conditions): boolean {
-  if (c.novo !== c.usado) {
-    const k = conditionOf(p);
-    if (c.novo && k !== "novo") return false;
-    if (c.usado && k !== "usado") return false;
-  }
-  if (c.inspecao && !p.inspection) return false;
-  return true;
-}
+export { conditionOf, matchesConditions } from "@/lib/filtro";
 
 /** Algum filtro ligado? */
 export function filtersActive(f: FilterState): boolean {
   return !!(f.priceMin.trim() || f.priceMax.trim() || f.conditions.novo || f.conditions.usado || f.conditions.inspecao || f.lojas.melhores || f.lojas.confiavel);
+}
+
+/** Os filtros escolhidos, no formato que o servidor recebe (null = nenhum ligado). */
+export function toFiltro(f: FilterState, pro: boolean): Filtro | null {
+  if (!filtersActive(f)) return null;
+  const out: Filtro = {
+    minEur: lerPreco(f.priceMin),
+    maxEur: lerPreco(f.priceMax),
+    novo: f.conditions.novo,
+    usado: f.conditions.usado,
+    inspecao: f.conditions.inspecao,
+    // os filtros de lojas são do Pro
+    melhores: pro && f.lojas.melhores,
+    confiavel: pro && f.lojas.confiavel
+  };
+  const ligado = out.minEur != null || out.maxEur != null || out.novo || out.usado || out.inspecao || out.melhores || out.confiavel;
+  return ligado ? out : null;
 }

@@ -65,6 +65,18 @@ export interface SearchRequest {
   qSig?: string;
   /** quantas páginas seguidas pedir de uma vez, a partir de `page` (1 a 3) */
   pages?: number;
+  /** filtros (preço em euros, estado, lojas): o servidor junta páginas até haver produtos que passem */
+  filtro?: {
+    minEur?: number | null;
+    maxEur?: number | null;
+    novo?: boolean;
+    usado?: boolean;
+    inspecao?: boolean;
+    melhores?: boolean;
+    confiavel?: boolean;
+  } | null;
+  /** repetir a última pesquisa (outros filtros ou outra ordem) sem gastar uma pesquisa do plano */
+  refiltro?: boolean;
 }
 
 export interface SearchResponse {
@@ -87,6 +99,10 @@ export interface SearchResponse {
   lastPage?: number;
   /** alguns títulos ainda não vêm traduzidos: o site pede-os a /api/titulos */
   pendingTitles?: boolean;
+  /** a resposta já vem filtrada pelo servidor */
+  filtrado?: boolean;
+  /** quantas páginas do Xianyu o servidor viu para esta resposta */
+  scanned?: number;
 }
 
 export interface AccountQuota {

@@ -4,6 +4,8 @@ import { searchMarketplace } from "@/lib/server/providers";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { queryToChinese, titlesToPt } from "@/lib/server/translate";
+import { getRate } from "@/lib/server/exchange";
+import { passaFiltro, type Filtro } from "@/lib/filtro";
 
 /** Assina (pt, zh) para que as páginas seguintes usem exatamente a mesma pesquisa em chinês sem a poder trocar. */
 function sigKey() {
@@ -166,6 +168,80 @@ export async function runSearchBlock(
       status: 200,
       paidCalls: misses.n,
       body: { ok: true, provider: marketplace, marketplace, query: qZh, qSig: signQuery(qPt, qZh), items, hasMore, lastPage, pendingTitles, cached: misses.n === 0, tookMs: Date.now() - started }
+    };
+  } catch (err: any) {
+    const code = err?.code || "UNKNOWN";
+    const status = code === "NO_TOKEN" ? 503 : code === "TIMEOUT" ? 504 : 502;
+    return { status, paidCalls: misses.n, body: { ok: false, error: err?.message || "Erro na pesquisa.", code } };
+  }
+}
+
+/* ------------------------------------------------------------------------------------------
+ * Pesquisa COM filtros (preço, estado, lojas).
+ * A API do Xianyu não filtra por preço nem por estado: devolve 10 produtos por página, e
+ * filtrar só esses deixava a página com 0 ou 1 produto. Aqui o servidor vai buscando as
+ * páginas seguintes (em paralelo, 3 de cada vez, todas em cache 6 h) até juntar `alvo`
+ * produtos que passem, ou até ver `maxScan` páginas neste pedido. O site continua a partir
+ * de `lastPage + 1` quando a pessoa desce.
+ * ------------------------------------------------------------------------------------------ */
+export async function runFilteredBlock(
+  qPt: string,
+  marketplace: MarketplaceId,
+  sort: SortKey,
+  from: number,
+  filtro: Filtro,
+  opts: { fixedZh?: string; maxPage: number; pro: boolean; alvo?: number; maxScan?: number; titleBudgetMs?: number }
+): Promise<{ status: number; body: SearchResponse; paidCalls: number }> {
+  const started = Date.now();
+  const misses = { n: 0 };
+  const alvo = opts.alvo ?? 10;
+  const maxScan = opts.maxScan ?? 5;
+  try {
+    let qZh = opts.fixedZh || (await zhFor(qPt));
+    const { rate } = await getRate().catch(() => ({ rate: null as number | null }));
+    const items: Product[] = [];
+    const seen = new Set<string>();
+    let lastPage = from - 1;
+    let hasMore = true;
+    let scanned = 0;
+    let pg = from;
+    while (hasMore && pg <= opts.maxPage && scanned < maxScan && items.length < alvo) {
+      const n = Math.min(3, opts.maxPage - pg + 1, maxScan - scanned);
+      const pages = Array.from({ length: n }, (_, i) => pg + i);
+      let results = await Promise.all(pages.map((p) => cachedPage(marketplace, qZh, p, sort, misses)));
+      // Marcas (macbook, iphone…) traduzem mal e dão 0: na 1.ª página tenta o termo original
+      if (pg === 1 && !opts.fixedZh && results[0].items.length === 0 && qPt && norm(qPt) !== qZh.toLowerCase()) {
+        qZh = norm(qPt);
+        results = await Promise.all(pages.map((p) => cachedPage(marketplace, qZh, p, sort, misses)));
+      }
+      for (let i = 0; i < results.length; i++) {
+        scanned++;
+        lastPage = pages[i];
+        for (const it of results[i].items) {
+          if (seen.has(it.id)) continue;
+          seen.add(it.id);
+          if (passaFiltro(it, filtro, rate, opts.pro)) items.push(it);
+        }
+        if (!(results[i].rawCount >= 10 || results[i].items.length >= 10)) {
+          hasMore = false;
+          break;
+        }
+      }
+      pg = lastPage + 1;
+    }
+    // Pro: não passa da última página permitida (o Grátis fica com "há mais", para ver o convite do Pro)
+    if (opts.pro && lastPage >= opts.maxPage) hasMore = false;
+    const map = await Promise.race([cachedTitles(items.map((i) => i.title)).catch(() => null), sleep(opts.titleBudgetMs ?? 800)]);
+    let pendingTitles = false;
+    for (const it of items) {
+      const pt = map?.[it.title];
+      if (pt) it.titlePt = pt;
+      else pendingTitles = true;
+    }
+    return {
+      status: 200,
+      paidCalls: misses.n,
+      body: { ok: true, provider: marketplace, marketplace, query: qZh, qSig: signQuery(qPt, qZh), items, hasMore, lastPage, pendingTitles, cached: misses.n === 0, filtrado: true, scanned, tookMs: Date.now() - started }
     };
   } catch (err: any) {
     const code = err?.code || "UNKNOWN";

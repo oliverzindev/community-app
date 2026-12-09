@@ -15,6 +15,8 @@ export const LIMITES = {
   produto: [{ max: 200, s: 3600 }, { max: 1000, s: 86400 }],
   titulos: [{ max: 150, s: 3600 }, { max: 800, s: 86400 }],
   paginas: [{ max: 200, s: 3600 }, { max: 600, s: 86400 }],
+  // pedidos com filtros: cada um pode ver até 5 páginas do Xianyu
+  filtros: [{ max: 40, s: 3600 }, { max: 150, s: 86400 }],
   loja: [{ max: 20, s: 3600 }, { max: 60, s: 86400 }],
   foto: [{ max: 10, s: 3600 }, { max: 30, s: 86400 }],
   extensao: [{ max: 60, s: 3600 }, { max: 300, s: 86400 }],

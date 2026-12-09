@@ -4,7 +4,7 @@
 > Mantém a identidade visual, as regras de segurança e as decisões abaixo. Fala em português com o
 > Oliver (trata-o por "Oliver"; ele escreve em PT-BR, o site usa PT-PT). Faz `git pull` antes de começar.
 >
-> Última atualização: 7 de dezembro de 2026.
+> Última atualização: 9 de dezembro de 2026.
 
 ## 1. O que é
 
@@ -14,6 +14,16 @@ Site para a comunidade lusófona (sobretudo Portugal) **pesquisar no Xianyu (闲
 - Site: https://www.communityrep.pt (domínio .pt comprado no dominios.pt, DNS lá: A @ 216.198.79.1 e CNAME www para o Vercel; communityrep.pt reencaminha para www). Endereço antigo https://community-app-gules-beta.vercel.app: as páginas reencaminham (308) para www.communityrep.pt no middleware; /api/* continua a responder nos dois (extensão)
 - Repositório: `oliverzindev/community-app` (o Vercel publica sozinho cada push no `main`).
 - Donos: o Oliver e o sócio dele (cunhado). Admins no painel: `communityreppt@gmail.com` (falta o email do sócio).
+
+### Filtros da pesquisa (9 dez 2026)
+- A API do Xianyu (JustOneAPI) só aceita palavra, página e ordem: **não filtra preço nem estado**.
+  Antes os filtros corriam só no browser sobre os 10–20 produtos carregados (dava 0 ou 1 produto).
+- Agora o site manda `filtro` (preço em euros, estado, lojas) para `/api/search`; o servidor
+  (`runFilteredBlock` em `lib/server/search.ts`) vai buscando páginas (3 em paralelo, até 5 por pedido,
+  em cache 6 h) até juntar 10 que passem. Regras partilhadas em `lib/filtro.ts`.
+- Mudar filtros ou a ordem repete a pesquisa com `refiltro: true` + pesquisa em chinês assinada:
+  **não gasta pesquisa do plano** (vai por `log_search_page`). Limite próprio `filtros` (40/h, 150/dia).
+- Grátis com filtros: procura só nas 2 primeiras páginas da API (20 anúncios), depois convite do Pro.
 
 ## 2. Regras que não se quebram
 

@@ -2,6 +2,8 @@
 /* eslint-disable @next/next/no-img-element -- avatares do Xianyu (alicdn), já otimizados */
 import { useMemo } from "react";
 import type { Product } from "@community/shared";
+import { isGoodShop } from "@/lib/filtro";
+export { isGoodShop };
 
 export interface Shop {
   nick: string;
@@ -25,11 +27,6 @@ export interface Shop {
  * crédito excelente no Xianyu, loja 鱼小铺, ou pelo menos 5 avaliações com 50%+ positivas.
  * Usado no filtro "Melhores lojas" e na lista de lojas, para os dois baterem certo.
  */
-export function isGoodShop(p: Product): boolean {
-  const n = p.sellerReviews || 0;
-  return !!p.trustedSeller || !!p.sellerIsShop || (n >= 5 && (p.sellerPositiveRate ?? 0) >= 50);
-}
-
 export function rankShops(items: Product[]): Shop[] {
   const by = new Map<string, Shop>();
   for (const p of items) {

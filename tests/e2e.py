@@ -46,6 +46,7 @@ SENT_SORTS = []
 FEED_TERMS = []
 FEED_DIA = []
 SENT_PAGES = []
+SENT_BODIES = []
 LOJA_CALLS = []
 QUOTA = {"plan": "pro", "plan_name": "Pro", "limit": 10, "used": 3, "remaining": 7, "resets_at": "2026-12-03T00:00:00Z", "period": "day", "is_admin": False}
 QUOTA_FREE = {"plan": "free", "plan_name": "Grátis", "limit": 6, "used": 2, "remaining": 4, "resets_at": "2026-12-07T00:00:00Z", "period": "week", "is_admin": False}
@@ -120,6 +121,29 @@ def install_mocks(ctx, videos_novos=False, loja_lenta=False, logged=True, limit_
         SENT_SORTS.append(body.get("sort"))
         SENT_PAGES.append((body.get("q"), p, body.get("qZh"), bool(body.get("qSig"))))
         n = max(1, min(3, int(body.get("pages") or 1)))
+        SENT_BODIES.append(body)
+        f = body.get("filtro")
+        if f:
+            # como o servidor: junta páginas (até 6 por pedido) até haver 10 que passem nos filtros
+            def passa(it):
+                if f.get("novo") != f.get("usado"):
+                    if f.get("novo") and it["conditionKind"] != "novo": return False
+                    if f.get("usado") and it["conditionKind"] != "usado": return False
+                if f.get("inspecao") and not it["inspection"]: return False
+                if plan == "pro" and f.get("confiavel") and not it["trustedSeller"]: return False
+                if plan == "pro" and f.get("melhores") and not (it["trustedSeller"] or (it["sellerReviews"] >= 5 and it["sellerPositiveRate"] >= 50)): return False
+                return True
+            max_page = 50 if plan == "pro" else 2
+            if p > max_page:
+                return route.fulfill(status=403, content_type="application/json", body=json.dumps({"ok": False, "code": "PRO_REQUIRED", "error": "Pro"}))
+            found, pg, vistas = [], p, 0
+            while pg <= max_page and vistas < 5 and len(found) < 10:
+                found += [it for it in mock_items(pg, body.get("sort", "")) if passa(it)]
+                vistas += 1; pg += 1
+            return route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                "ok": True, "items": found, "tookMs": 900, "provider": "mock", "query": "测试 " + str(body.get("q")), "qSig": "sig123",
+                "lastPage": pg - 1, "hasMore": True, "filtrado": True, "scanned": vistas,
+                **({} if body.get("refiltro") or p > 1 else {"quota": QUOTA if plan == "pro" else QUOTA_FREE})}))
         items = []
         for pg in range(p, p + n):
             its = mock_items(pg, body.get("sort", ""))
@@ -323,6 +347,7 @@ with sync_playwright() as pw:
         ok_order = first == sorted(first, reverse=(val == "price_desc"))
         if MOCK:
             check(f"[sort] envia '{val}' ao servidor", SENT_SORTS and SENT_SORTS[-1] == val, str(SENT_SORTS[-3:]))
+            check(f"[sort] mudar para '{val}' não gasta pesquisa (refiltro)", any(b.get("refiltro") is True and b.get("page") == 1 and b.get("sort") == val for b in SENT_BODIES))
         check(f"[sort] preço {label} fica por ordem", len(ps) >= 5 and ok_order, str(ps[:6]))
     with page.expect_response(lambda r: r.url.endswith("/api/search"), timeout=90000):
         page.select_option("select", "relevance")
@@ -741,10 +766,15 @@ with sync_playwright() as pw:
         page.wait_for_timeout(3500)
         cards = page.locator("article.product-card").all_inner_texts()
         maxp = max(x[1] for x in SENT_PAGES[n0:]) if SENT_PAGES[n0:] else 0
-        check("[filtros] 'Novo' + 'Com inspeção' aplicam-se na hora, só nesta página (não vão buscar páginas extra)", len(cards) >= 1 and all("Novo" in c and "Com inspeção" in c for c in cards) and maxp <= 3, f"{len(cards)} cartões, página máx. pedida {maxp}")
+        check("[filtros] 'Novo' + 'Com inspeção' aplicam-se na hora", len(cards) >= 1 and all("Novo" in c and "Com inspeção" in c for c in cards), f"{len(cards)} cartões, página máx. pedida {maxp}")
         check("[filtros] aparece 'Limpar filtros'", page.locator('aside button:has-text("Limpar filtros")').count() == 1)
+        fb = [b for b in SENT_BODIES if b.get("filtro")]
+        check("[filtros] pedem ao servidor a mesma pesquisa sem gastar (refiltro + pesquisa assinada)", bool(fb) and fb[0].get("refiltro") is True and fb[0].get("qSig") == "sig123", str(fb[:1])[:160])
+        check("[filtros] juntam produtos de várias páginas (não fica com 1 ou 2)", len(cards) >= 8, f"{len(cards)} cartões")
         page.locator('aside button:has-text("Limpar filtros")').click(); page.wait_for_timeout(800)
-        check("[filtros] 'Limpar filtros' mostra tudo outra vez", page.locator("article.product-card").count() > len(cards))
+        page.wait_for_timeout(1500)
+        todos = page.locator("article.product-card").all_inner_texts()
+        check("[filtros] 'Limpar filtros' mostra tudo outra vez", len(todos) >= 10 and any("Novo" not in c for c in todos), f"{len(todos)} cartões")
         # loja que demora: o site continua a perguntar até chegar
         page.evaluate("window.scrollTo(0, 0)")
         LOJA_CALLS.clear()
