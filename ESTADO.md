@@ -65,7 +65,7 @@ Ficheiros principais:
 
 | Área | Onde |
 |---|---|
-| Pesquisa (página, filtros, paginação, foto) | `components/SearchExperience.tsx`, `Filters.tsx`, `BestShops.tsx` |
+| Pesquisa (página, filtros, paginação, foto; só Xianyu, sem abas de outros marketplaces desde 9 dez 2026) | `components/SearchExperience.tsx`, `Filters.tsx`, `BestShops.tsx` |
 | Feed do início "Recomendados do Xianyu" (aleatório, scroll infinito) | `components/ForYouFeed.tsx`, `lib/feed-terms.ts` (60 termos em chinês), `app/api/feed` (só aceita esses termos; CDN 6 h) |
 | Loja do vendedor (Pro) | `components/StoreDrawer.tsx`, `app/api/loja`, `lib/server/seller-store.ts` (Apify `pizani~goofish-seller-product-list`, ~$5/1000 produtos, cache 6 h) |
 | Detalhe do produto + painel IA Pro | `components/ProductViewer.tsx`, `ProAiPanel.tsx` |

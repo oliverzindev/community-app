@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   const qPt = String(body.q || "").trim().slice(0, 100);
   if (qPt.length < 2) return NextResponse.json({ ok: false, error: "Pesquisa demasiado curta." } satisfies SearchResponse, { status: 400 });
 
-  const marketplace = body.marketplace === "taobao" ? "taobao" : "xianyu"; // Xianyu e Taobao ligados nesta fase
+  const marketplace = "xianyu" as const; // só o Xianyu (os outros marketplaces abrem-se sem bloqueio)
   const sort = ["relevance", "newest", "price_asc", "price_desc"].includes(body.sort) ? body.sort : "relevance";
   const page = clampInt(body.page, 1, 50, 1);
   // um bloco de páginas seguidas pedido de uma vez (mais rápido: vão em paralelo)

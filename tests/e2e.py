@@ -758,6 +758,7 @@ with sync_playwright() as pw:
     if MOCK:
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}); install_mocks(ctx, loja_lenta=True); page = ctx.new_page()
         page.goto(BASE + "/pesquisa?q=iphone&m=xianyu", wait_until="networkidle"); page.wait_for_selector("article.product-card", timeout=30000); page.wait_for_timeout(800)
+        check("[xianyu] sem abas nem filtro de outros marketplaces", page.locator('[role=group][aria-label=Marketplace]').count() == 0 and page.get_by_text("Taobao").count() == 0 and page.get_by_text("Weidian").count() == 0)
         check("[filtros] sem botão 'Aplicar filtros' (aplicam-se sozinhos)", page.locator('aside button:has-text("Aplicar filtros")').count() == 0)
         n0 = len(SENT_PAGES)
         import re as _re5

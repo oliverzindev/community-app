@@ -1,6 +1,5 @@
 "use client";
-import { MARKETPLACES, type MarketplaceId, type Product } from "@community/shared";
-import { MarketLogo } from "./MarketLogo";
+import type { MarketplaceId } from "@community/shared";
 
 import { lerPreco, type Conditions, type Filtro } from "@/lib/filtro";
 export type { Conditions };
@@ -36,14 +35,12 @@ const LOJAS: { key: keyof ShopFilters; label: string; hint: string }[] = [
 
 export function Filters({
   value,
-  counts,
   onChange,
   onApply,
   shopsLocked = false,
   onLocked
 }: {
   value: FilterState;
-  counts: Partial<Record<MarketplaceId, number>>;
   onChange: (f: FilterState) => void;
   onApply: () => void;
   /** limpa todos os filtros (os filtros aplicam-se sozinhos ao mudar) */
@@ -76,30 +73,6 @@ export function Filters({
             placeholder="€ Máx."
             className="input py-2 text-sm"
           />
-        </div>
-      </div>
-
-      <div className="mt-5">
-        <p className="label">Marketplace</p>
-        <div className="mt-2 space-y-1">
-          {MARKETPLACES.map((m) => (
-            <label
-              key={m.id}
-              className={`flex items-center justify-between rounded-lg px-1.5 py-1.5 ${m.live ? "cursor-pointer hover:bg-surface2/50" : "opacity-50"}`}
-            >
-              <span className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  disabled={!m.live}
-                  checked={value.marketplaces[m.id]}
-                  onChange={(e) => onChange({ ...value, marketplaces: { ...value.marketplaces, [m.id]: e.target.checked } })}
-                  className="h-4 w-4 accent-royal"
-                />
-                <MarketLogo id={m.id} size={18} /> {m.label}
-              </span>
-              <span className="text-xs text-faint">{m.live ? counts[m.id] ?? "" : "em breve"}</span>
-            </label>
-          ))}
         </div>
       </div>
 

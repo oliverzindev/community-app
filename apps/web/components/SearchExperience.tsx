@@ -7,7 +7,6 @@ import { searchProducts, getRate } from "@/lib/api";
 import { pushHistory } from "@/lib/history";
 import { compressImage, identifyPhoto } from "@/lib/photo";
 import { ProductCard } from "./ProductCard";
-import { MarketplaceTabs } from "./MarketplaceTabs";
 import { Filters, emptyFilters, toFiltro, type FilterState } from "./Filters";
 import { passaFiltro } from "@/lib/filtro";
 import { ForYouFeed } from "./ForYouFeed";
@@ -33,7 +32,8 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
   const reduce = useReducedMotion();
 
   const [q, setQ] = useState(params.get("q") || "");
-  const [market, setMarket] = useState<MarketplaceId | "all">(((params.get("m") as MarketplaceId) || "xianyu") as MarketplaceId);
+  // Só o Xianyu: é o único que bloqueia a pesquisa sem login (os outros abrem-se normalmente)
+  const market: MarketplaceId = "xianyu";
   const [sort, setSort] = useState<SortKey>("relevance");
   const [raw, setRaw] = useState<Product[] | null>(null);
   // loja escolhida em "Melhores lojas" (filtra os resultados por esse vendedor)
@@ -394,12 +394,6 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // contagem por marketplace (dados reais)
-  const counts = useMemo(() => {
-    const c: Partial<Record<MarketplaceId, number>> = {};
-    (raw || []).forEach((p) => (c[p.marketplace] = (c[p.marketplace] || 0) + 1));
-    return c;
-  }, [raw]);
 
   // filtros (preço em euros, estado e lojas), usados no feed "Para ti" e na pesquisa sem filtros no servidor
   const filtroAtual = useMemo(() => toFiltro(applied, pro), [applied, pro]);
@@ -611,7 +605,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
       <div className="mt-5 flex flex-col gap-5 lg:flex-row">
         {/* Filtros */}
         <div className="lg:w-60 lg:shrink-0">
-          <Filters value={filters} counts={counts} onChange={setFilters} onApply={() => {
+          <Filters value={filters} onChange={setFilters} onApply={() => {
             setFilters(emptyFilters());
             setApplied(emptyFilters());
           }} shopsLocked={!!user && !pro} onLocked={() => gate("pro-shops")} />
@@ -622,10 +616,9 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
 
         {/* Centro */}
         <div className="min-w-0 flex-1">
-          <MarketplaceTabs value={market} onChange={setMarket} />
 
           {/* os produtos crescem com a página, como no início (sem caixa com scroll própria) */}
-          <div ref={resultsRef} className="mt-4 scroll-mt-20">
+          <div ref={resultsRef} className="scroll-mt-20">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="text-sm text-muted">
                 {raw && raw.length > 0 && (
@@ -746,7 +739,7 @@ export function SearchExperience({ showSearchBar = true }: { showSearchBar?: boo
                 fallback={
                   <div className="card p-10 text-center text-muted">
                     <p className="text-ink">Escreve o que procuras e carrega em Pesquisar.</p>
-                    <p className="mt-1 text-sm text-faint">Prioridade ao Xianyu. Os outros marketplaces entram em breve.</p>
+                    <p className="mt-1 text-sm text-faint">Pesquisamos no Xianyu, em português.</p>
                   </div>
                 }
               />
