@@ -49,4 +49,5 @@ export async function syncSubscription(sub: Stripe.Subscription, userHint?: stri
   if (error) throw new Error(`stripe_sync: ${error.message}`);
 }
 
-export const siteUrl = (req: Request) => process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
+// o endereço onde a pessoa está (assim o regresso da Stripe funciona mesmo sem domínio próprio)
+export const siteUrl = (req: Request) => new URL(req.url).origin || process.env.NEXT_PUBLIC_SITE_URL || "";

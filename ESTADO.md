@@ -4,7 +4,8 @@
 > Mantém a identidade visual, as regras de segurança e as decisões abaixo. Fala em português com o
 > Oliver (trata-o por "Oliver"; ele escreve em PT-BR, o site usa PT-PT). Faz `git pull` antes de começar.
 >
-> Última atualização: 9 de dezembro de 2026.
+> Última atualização: 15 de dezembro de 2026.
+> ⚠️ 15 dez 2026: o .PT removeu o communityrep.pt (falta de prova dos dados do titular). Redireção para o domínio desligada em `middleware.ts` (REDIRECIONAR_PARA_DOMINIO); o site abre pela Vercel. Plano: domínio .eu.
 
 ## 1. O que é
 

@@ -22,10 +22,13 @@ function notFound(req: NextRequest) {
 // A API continua a responder nos dois (a extensão pode ainda usar o antigo).
 const HOST_ANTIGO = "community-app-gules-beta.vercel.app";
 const SITE = "https://www.communityrep.pt";
+// Desligado a 15 dez 2026: o .PT removeu o communityrep.pt (falta de prova dos dados do titular).
+// Enquanto não houver domínio próprio, o site abre pelo endereço da Vercel. Voltar a true quando houver.
+const REDIRECIONAR_PARA_DOMINIO = false;
 
 export async function middleware(req: NextRequest) {
   const host = (req.headers.get("host") || "").toLowerCase();
-  if (host === HOST_ANTIGO && !req.nextUrl.pathname.startsWith("/api/")) {
+  if (REDIRECIONAR_PARA_DOMINIO && host === HOST_ANTIGO && !req.nextUrl.pathname.startsWith("/api/")) {
     return NextResponse.redirect(SITE + req.nextUrl.pathname + req.nextUrl.search, 308);
   }
 
