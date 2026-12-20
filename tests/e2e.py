@@ -677,7 +677,11 @@ with sync_playwright() as pw:
         try: r = _op.open(rq); return r.status, r.headers.get("Location")
         except _ur.HTTPError as e: return e.code, e.headers.get("Location")
     st, loc = _get("/pesquisa?q=t%C3%A9nis", "community-app-gules-beta.vercel.app")
-    check("[dominio] endereço antigo leva para www.communityrep.pt (mesma página)", st == 308 and loc == "https://www.communityrep.pt/pesquisa?q=t%C3%A9nis", f"{st} {loc}")
+    redir = "REDIRECIONAR_PARA_DOMINIO = true" in open(os.path.join(os.path.dirname(__file__), "..", "apps", "web", "middleware.ts")).read()
+    if redir:
+        check("[dominio] endereço antigo leva para www.communityrep.pt (mesma página)", st == 308 and loc == "https://www.communityrep.pt/pesquisa?q=t%C3%A9nis", f"{st} {loc}")
+    else:  # domínio desligado: o endereço da Vercel tem de abrir normalmente
+        check("[dominio] sem domínio próprio, o endereço da Vercel abre sem redirecionar", st == 200 and not loc, f"{st} {loc}")
     st, loc = _get("/api/videos", "community-app-gules-beta.vercel.app")
     check("[dominio] a API continua a responder no endereço antigo", st != 308, f"{st} {loc}")
     st, loc = _get("/", "localhost:3100")

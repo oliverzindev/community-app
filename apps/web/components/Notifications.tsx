@@ -138,7 +138,17 @@ export function Notifications() {
                 return (
                   <li key={v.id}>
                     <a href={linkDe(v)} target="_blank" rel="noopener noreferrer" className="flex gap-3 px-4 py-3 hover:bg-surface2/70">
-                      <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" className="h-12 w-20 shrink-0 rounded-md object-cover" />
+                      <img
+                        src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`}
+                        alt=""
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          const img = e.currentTarget as HTMLImageElement;
+                          if (!img.src.endsWith("/hqdefault.jpg")) img.src = `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+                        }}
+                        className="h-12 w-20 shrink-0 rounded-md bg-surface2 object-cover"
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="line-clamp-2 text-sm leading-snug text-ink">{v.title}</span>
                         <span className="mt-0.5 block text-[11px] text-faint">
